@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-terminal: #0b1120;
+  --bg-card: #151e32;
+  --border-terminal: #1e293b;
+  --text-primary: #f8fafc;
+  --text-meta: #94a3b8;
+  --temp-green: #10b981;
+  --temp-yellow: #f59e0b;
+  --temp-orange: #f97316;
+  --temp-red: #ef4444;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-terminal);
+    color: var(--text-primary);
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-terminal);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hienovarainen finanssiterminaalin taustaruudukko */
+.terminal-grid-bg {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.055), transparent 55%),
+    linear-gradient(to right, rgba(30, 41, 59, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.28) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Tumma vierityspalkki */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0b1120;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}

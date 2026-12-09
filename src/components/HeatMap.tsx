@@ -1,0 +1,1095 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
+import {
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Filter,
+  Flame,
+  LayoutGrid,
+  List,
+  Minus,
+  SquareKanban,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import {
+  INDUSTRIES,
+  type CompanyWithMetrics,
+  type Industry,
+  type SignalEventType,
+  type TimeframeKey,
+} from "@/types/database";
+import { formatTempChange, getTempStyle } from "@/lib/temperature";
+import { getShortName } from "@/components/RadarTopFive";
+
+interface HeatMapProps {
+  companies: CompanyWithMetrics[];
+  activeCompanyId?: string | null;
+  onSelectCompany: (
+    company: CompanyWithMetrics,
+    timeframe: TimeframeKey
+  ) => void;
+}
+
+interface TreemapCompanyDatum {
+  name: string;
+  company?: CompanyWithMetrics;
+  temp?: number;
+  weight?: number;
+  children?: TreemapCompanyDatum[];
+}
+
+interface HoveredTileState {
+  company: CompanyWithMetrics;
+  temp: number;
+  left: number;
+  top: number;
+}
+
+const TIMEFRAMES: Array<{ key: TimeframeKey; label: string }> = [
+  { key: "30d", label: "30 pv" },
+  { key: "6m", label: "6 kk" },
+  { key: "12m", label: "12 kk" },
+];
+
+const SHORT_EVENT_LABELS: Record<SignalEventType, string> = {
+  layoff_start: "Muutosneuvottelut",
+  layoff_end: "YT päättyneet",
+  furlough: "Lomautus",
+  profit_warning: "Tulosvaroitus",
+  rumor: "Keskusteluhuhu",
+  hiring: "Rekrytointi",
+};
+
+// Tunnetuimmat suomalaiset suuryritykset taustakontekstiksi (10° täydennysjärjestys)
+const FLAGSHIP_SLUGS = new Set([
+  "nokia",
+  "kone",
+  "upm-kymmene",
+  "nordea",
+  "kesko",
+  "s-ryhma-sok",
+  "fortum",
+  "neste",
+  "finnair",
+  "op-ryhma",
+  "elisa",
+  "stora-enso",
+  "wartsila",
+  "valmet",
+  "metso",
+  "posti",
+  "vr-group",
+  "sampo",
+  "orion",
+  "mehilainen",
+  "terveystalo",
+  "lidl-suomi",
+  "fazer",
+  "valio",
+  "outokumpu",
+  "konecranes",
+  "sanoma",
+  "yit",
+  "tietoevry",
+  "metsa-group",
+]);
+
+const TREEMAP_TARGET_COUNT = 30;
+const TREEMAP_HEIGHT = 520;
+
+function getEventTag(eventType: SignalEventType | null): string | null {
+  if (!eventType) return null;
+  return SHORT_EVENT_LABELS[eventType] ?? null;
+}
+
+function getTempForTimeframe(
+  company: CompanyWithMetrics,
+  timeframe: TimeframeKey
+): number {
+  if (timeframe === "30d") return company.temp_30d || company.current_temp;
+  if (timeframe === "6m") return company.temp_6m || company.current_temp;
+  return company.temp_12m || company.current_temp;
+}
+
+function getSignalCountForTimeframe(
+  company: CompanyWithMetrics,
+  timeframe: TimeframeKey
+): number {
+  if (timeframe === "30d") return company.signal_count_30d;
+  if (timeframe === "6m") return company.signal_count_6m;
+  return company.signal_count_12m;
+}
+
+function isActiveCompany(
+  company: CompanyWithMetrics,
+  timeframe: TimeframeKey
+): boolean {
+  const temp = getTempForTimeframe(company, timeframe);
+  return (
+    temp > 10 ||
+    company.current_temp > 10 ||
+    company.signal_count_12m > 0 ||
+    company.pulse_count > 0
+  );
+}
+
+/**
+ * Pisteyttää henkilöstöluokan (`employee_count_band`) niin, että 10°-täydennykseen
+ * nousevat Suomen suurimmat ja tunnetuimmat työnantajat eikä pelkkä aakkosjärjestys A–F.
+ */
+function employeeBandScore(company: CompanyWithMetrics): number {
+  const band = (company.employee_count_band ?? "").replace(/\s/g, "");
+  let score = 10;
+  if (band.includes("10000+")) score = 50;
+  else if (band.includes("5000")) score = 40;
+  else if (band.includes("1000")) score = 30;
+  else if (band.includes("250")) score = 20;
+
+  if (FLAGSHIP_SLUGS.has(company.slug)) {
+    score += 25;
+  }
+  return score;
+}
+
+/**
+ * Epälineaarinen pinta-alapaino lämpötilan mukaan:
+ * - 10° (vakaa taustakonteksti): 14
+ * - 35°: ~40
+ * - 70°: ~95
+ * - 90°+: ~130+
+ */
+function computeTreemapWeight(temp: number): number {
+  const clamped = Math.max(0, Math.min(100, temp));
+  if (clamped <= 10) return 14;
+  if (clamped < 30) {
+    return Math.round(18 + ((clamped - 11) / 18) * 14); // 18..32
+  }
+  if (clamped < 60) {
+    return Math.round(35 + ((clamped - 30) / 29) * 33); // 35..68 (35° -> ~41)
+  }
+  if (clamped < 80) {
+    return Math.round(76 + ((clamped - 60) / 19) * 38); // 76..114 (70° -> ~96)
+  }
+  return Math.round(122 + ((clamped - 80) / 20) * 24); // 122..146 (90° -> ~134)
+}
+
+function getTreemapTileClasses(temp: number, isSelected: boolean): {
+  box: string;
+  nameText: string;
+  tempText: string;
+  tagBox: string;
+} {
+  if (temp >= 80) {
+    return {
+      box: `bg-[#7F1D1D]/92 ${
+        isSelected
+          ? "border-[#F8FAFC] ring-1 ring-[#FCA5A5]"
+          : "border-[#EF4444]/75 hover:border-[#FCA5A5]"
+      } hover:bg-[#991B1B]`,
+      nameText: "text-[#F8FAFC]",
+      tempText: "text-[#FECACA]",
+      tagBox: "bg-[#450A0A]/85 text-[#FECACA] border-[#EF4444]/45",
+    };
+  }
+  if (temp >= 60) {
+    return {
+      box: `bg-[#7C2D12]/92 ${
+        isSelected
+          ? "border-[#F8FAFC] ring-1 ring-[#FDBA74]"
+          : "border-[#F97316]/75 hover:border-[#FDBA74]"
+      } hover:bg-[#9A3412]`,
+      nameText: "text-[#F8FAFC]",
+      tempText: "text-[#FED7AA]",
+      tagBox: "bg-[#431407]/85 text-[#FED7AA] border-[#F97316]/45",
+    };
+  }
+  if (temp >= 30) {
+    return {
+      box: `bg-[#78350F]/85 ${
+        isSelected
+          ? "border-[#F8FAFC] ring-1 ring-[#FCD34D]"
+          : "border-[#F59E0B]/60 hover:border-[#FCD34D]"
+      } hover:bg-[#92400E]/95`,
+      nameText: "text-[#F8FAFC]",
+      tempText: "text-[#FDE68A]",
+      tagBox: "bg-[#451A03]/85 text-[#FDE68A] border-[#F59E0B]/35",
+    };
+  }
+  if (temp > 10) {
+    return {
+      box: `bg-[#064E3B]/80 ${
+        isSelected
+          ? "border-[#F8FAFC] ring-1 ring-[#6EE7B7]"
+          : "border-[#10B981]/55 hover:border-[#6EE7B7]"
+      } hover:bg-[#065F46]/90`,
+      nameText: "text-[#F8FAFC]",
+      tempText: "text-[#A7F3D0]",
+      tagBox: "bg-[#022C22]/80 text-[#A7F3D0] border-[#10B981]/35",
+    };
+  }
+  // 10° vakaat taustakontekstilaatikot: hillitty tummanvihreä/harmaanvihreä
+  return {
+    box: `bg-emerald-950/50 ${
+      isSelected
+        ? "border-[#F8FAFC] ring-1 ring-emerald-400/60"
+        : "border-emerald-800/40 hover:border-emerald-500/60"
+    } hover:bg-emerald-950/80`,
+    nameText: "text-slate-300",
+    tempText: "text-emerald-400/80",
+    tagBox: "bg-emerald-950/80 text-emerald-300 border-emerald-800/50",
+  };
+}
+
+export function HeatMap({
+  companies,
+  activeCompanyId,
+  onSelectCompany,
+}: HeatMapProps) {
+  const [selectedIndustry, setSelectedIndustry] = useState<Industry | "Kaikki">(
+    "Kaikki"
+  );
+  const [timeframe, setTimeframe] = useState<TimeframeKey>("30d");
+  const [densityMode, setDensityMode] = useState<"full30" | "activeOnly">(
+    "full30"
+  );
+  const [desktopView, setDesktopView] = useState<"treemap" | "cards">(
+    "treemap"
+  );
+  const [showAllList, setShowAllList] = useState(false);
+  const [hoveredTile, setHoveredTile] = useState<HoveredTileState | null>(null);
+  const [treemapWidth, setTreemapWidth] = useState(1100);
+  const treemapContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = treemapContainerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      if (el.clientWidth > 0) {
+        setTreemapWidth(Math.round(el.clientWidth));
+      }
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    window.addEventListener("resize", updateWidth);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, [desktopView]);
+
+  // Kaikki aktiiviset yritykset (temp > 10 tai signaali/pulssi)
+  const allActiveCompanies = useMemo(() => {
+    return companies
+      .filter((c) => isActiveCompany(c, timeframe))
+      .sort((a, b) => {
+        const diff =
+          getTempForTimeframe(b, timeframe) - getTempForTimeframe(a, timeframe);
+        if (diff !== 0) return diff;
+        return b.signal_count_12m - a.signal_count_12m;
+      });
+  }, [companies, timeframe]);
+
+  // Toimialakohtaiset aktiivimäärät suodattimia varten
+  const activeCountByIndustry = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of allActiveCompanies) {
+      counts.set(c.industry, (counts.get(c.industry) ?? 0) + 1);
+    }
+    return counts;
+  }, [allActiveCompanies]);
+
+  // Valitun toimialan aktiiviset yritykset (käytetään Bento-seinässä ja "Vain aktiiviset" -tilassa)
+  const filteredActiveCompanies = useMemo(() => {
+    if (selectedIndustry === "Kaikki") return allActiveCompanies;
+    return allActiveCompanies.filter((c) => c.industry === selectedIndustry);
+  }, [allActiveCompanies, selectedIndustry]);
+
+  // Finviz-tiheys Treemappiin: kaikki aktiiviset + täydennys 30 yritykseen suurimmilla 10° suuryrityksillä eri toimialoilta
+  const treemapCompanies = useMemo(() => {
+    if (densityMode === "activeOnly") {
+      return filteredActiveCompanies;
+    }
+
+    const basePool =
+      selectedIndustry === "Kaikki"
+        ? companies
+        : companies.filter((c) => c.industry === selectedIndustry);
+
+    const active = basePool
+      .filter((c) => isActiveCompany(c, timeframe))
+      .sort(
+        (a, b) =>
+          getTempForTimeframe(b, timeframe) - getTempForTimeframe(a, timeframe)
+      );
+
+    if (active.length >= TREEMAP_TARGET_COUNT) {
+      return active;
+    }
+
+    const activeIds = new Set(active.map((c) => c.id));
+    const stableCandidates = basePool
+      .filter((c) => !activeIds.has(c.id))
+      .sort((a, b) => {
+        const scoreDiff = employeeBandScore(b) - employeeBandScore(a);
+        if (scoreDiff !== 0) return scoreDiff;
+        return a.name.localeCompare(b.name, "fi");
+      });
+
+    const needed = TREEMAP_TARGET_COUNT - active.length;
+    if (selectedIndustry !== "Kaikki") {
+      return [...active, ...stableCandidates.slice(0, needed)];
+    }
+
+    // Kun "Kaikki" toimialat valittuna, poimi 10°-suuryrityksiä tasapuolisesti eri toimialoilta
+    const queuesByIndustry = new Map<Industry, CompanyWithMetrics[]>();
+    for (const c of stableCandidates) {
+      const q = queuesByIndustry.get(c.industry) ?? [];
+      q.push(c);
+      queuesByIndustry.set(c.industry, q);
+    }
+
+    const filler: CompanyWithMetrics[] = [];
+    const industryOrder = Array.from(queuesByIndustry.keys());
+    let progress = true;
+    while (filler.length < needed && progress) {
+      progress = false;
+      for (const ind of industryOrder) {
+        if (filler.length >= needed) break;
+        const q = queuesByIndustry.get(ind);
+        if (q && q.length > 0) {
+          filler.push(q.shift()!);
+          progress = true;
+        }
+      }
+    }
+
+    return [...active, ...filler];
+  }, [
+    companies,
+    filteredActiveCompanies,
+    selectedIndustry,
+    timeframe,
+    densityMode,
+  ]);
+
+  // 2-tasoinen D3-Treemap-hierarkia: root -> toimiala -> yritys
+  // HUOM: paddingOuter kutsutaan ENNEN paddingTop:ia, jotta toimialaotsikon 26px tila ei ylikirjoitu!
+  const treemapLayout = useMemo(() => {
+    if (treemapCompanies.length === 0 || treemapWidth <= 0) {
+      return { sectors: [], leaves: [] };
+    }
+
+    const byIndustry = new Map<string, CompanyWithMetrics[]>();
+    for (const company of treemapCompanies) {
+      const list = byIndustry.get(company.industry) ?? [];
+      list.push(company);
+      byIndustry.set(company.industry, list);
+    }
+
+    const rootDatum: TreemapCompanyDatum = {
+      name: "root",
+      children: Array.from(byIndustry.entries()).map(([industry, list]) => ({
+        name: industry,
+        children: list.map((company) => {
+          const temp = getTempForTimeframe(company, timeframe);
+          const weight = computeTreemapWeight(temp);
+          return {
+            name: company.name,
+            company,
+            temp,
+            weight,
+          };
+        }),
+      })),
+    };
+
+    const root = hierarchy<TreemapCompanyDatum>(rootDatum)
+      .sum((d) => d.weight ?? 0)
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+
+    const layout = treemap<TreemapCompanyDatum>()
+      .tile(treemapSquarify)
+      .size([treemapWidth, TREEMAP_HEIGHT])
+      .paddingOuter(5)
+      .paddingInner(4)
+      .paddingTop((node) => (node.depth === 1 ? 26 : 5))
+      .round(true);
+
+    const tiledRoot = layout(root);
+
+    const sectors = (tiledRoot.children ?? []).map((sectorNode) => ({
+      name: sectorNode.data.name,
+      x0: sectorNode.x0,
+      y0: sectorNode.y0,
+      width: Math.max(0, sectorNode.x1 - sectorNode.x0),
+      height: Math.max(0, sectorNode.y1 - sectorNode.y0),
+      count: sectorNode.children?.length ?? 0,
+    }));
+
+    const leaves = tiledRoot
+      .leaves()
+      .filter((leaf) => Boolean(leaf.data.company))
+      .map((leaf) => ({
+        company: leaf.data.company!,
+        temp: leaf.data.temp ?? leaf.data.company!.current_temp,
+        x0: leaf.x0,
+        y0: leaf.y0,
+        width: Math.max(0, leaf.x1 - leaf.x0),
+        height: Math.max(0, leaf.y1 - leaf.y0),
+      }));
+
+    return { sectors, leaves };
+  }, [treemapCompanies, timeframe, treemapWidth]);
+
+  // Bento-seinän jako (mobiili + desktopin Kortit-tila): aktiiviset kuumin ensin
+  const hotActiveCompanies = useMemo(
+    () =>
+      filteredActiveCompanies.filter(
+        (c) => getTempForTimeframe(c, timeframe) >= 60
+      ),
+    [filteredActiveCompanies, timeframe]
+  );
+  const moderateActiveCompanies = useMemo(
+    () =>
+      filteredActiveCompanies.filter(
+        (c) => getTempForTimeframe(c, timeframe) < 60
+      ),
+    [filteredActiveCompanies, timeframe]
+  );
+
+  // Kaikkien yritysten lista (kun "Näytä kaikki N (lista)" on avattuna)
+  const allFilteredList = useMemo(() => {
+    const base =
+      selectedIndustry === "Kaikki"
+        ? companies
+        : companies.filter((c) => c.industry === selectedIndustry);
+    return [...base].sort((a, b) => {
+      const diff =
+        getTempForTimeframe(b, timeframe) - getTempForTimeframe(a, timeframe);
+      if (diff !== 0) return diff;
+      const empDiff = employeeBandScore(b) - employeeBandScore(a);
+      if (empDiff !== 0) return empDiff;
+      return a.name.localeCompare(b.name, "fi");
+    });
+  }, [companies, selectedIndustry, timeframe]);
+
+  const full30Count = Math.min(
+    TREEMAP_TARGET_COUNT,
+    selectedIndustry === "Kaikki"
+      ? companies.length
+      : companies.filter((c) => c.industry === selectedIndustry).length
+  );
+
+  return (
+    <section id="lampokartta" className="scroll-mt-20">
+      {/* Otsikko + valitsimet */}
+      <div className="mb-4 flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#38BDF8]">
+            <Flame className="h-3.5 w-3.5 text-[#F97316]" />
+            <span>Markkinakartta · Finviz-näkymä</span>
+          </div>
+          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#F8FAFC]">
+            Suomen YT-lämpökartta
+          </h2>
+          <p className="mt-0.5 text-xs text-[#94A3B8]">
+            <strong className="font-mono text-[#F8FAFC]">
+              {allActiveCompanies.length} aktiivista työnantajaa
+            </strong>{" "}
+            ·{" "}
+            <span className="font-mono text-[#CBD5E1]">
+              {companies.length} seurannassa
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
+          {/* Tiheysvalitsin: Kaikki lämpökartassa (30) vs. Vain aktiiviset (X) */}
+          <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
+            <button
+              type="button"
+              onClick={() => setDensityMode("full30")}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                densityMode === "full30"
+                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
+                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              Kaikki lämpökartassa ({full30Count})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDensityMode("activeOnly")}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                densityMode === "activeOnly"
+                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
+                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              Vain aktiiviset ({filteredActiveCompanies.length})
+            </button>
+          </div>
+
+          {/* Desktopin näkymävalitsin: Lämpökartta | Kortit */}
+          <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
+            <button
+              type="button"
+              onClick={() => setDesktopView("treemap")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                desktopView === "treemap"
+                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
+                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              <SquareKanban className="h-3.5 w-3.5" />
+              Lämpökartta
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesktopView("cards")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                desktopView === "cards"
+                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
+                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Kortit
+            </button>
+          </div>
+
+          {/* Aikavälivalitsin (30 pv / 6 kk / 12 kk) */}
+          <div className="inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
+            <Clock className="ml-2 mr-1 h-3.5 w-3.5 text-[#94A3B8]" />
+            {TIMEFRAMES.map((tf) => {
+              const active = timeframe === tf.key;
+              return (
+                <button
+                  key={tf.key}
+                  type="button"
+                  onClick={() => setTimeframe(tf.key)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
+                      : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Toimialasuodattimet */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8] mr-1">
+          <Filter className="h-3.5 w-3.5" />
+          Toimiala:
+        </span>
+        {(["Kaikki", ...INDUSTRIES] as const).map((industry) => {
+          const active = selectedIndustry === industry;
+          const count =
+            industry === "Kaikki"
+              ? allActiveCompanies.length
+              : (activeCountByIndustry.get(industry) ?? 0);
+
+          return (
+            <button
+              key={industry}
+              type="button"
+              onClick={() => setSelectedIndustry(industry)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#F8FAFC]"
+                  : "border-[#1E293B] bg-[#151E32] text-[#94A3B8] hover:border-[#334155] hover:text-[#F8FAFC]"
+              }`}
+            >
+              <span>{industry}</span>
+              <span
+                className={`font-mono text-[10px] ${
+                  active ? "text-[#38BDF8]" : "text-[#64748B]"
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Pääkortti */}
+      <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] overflow-hidden">
+        {/* Ylä-tilannepalkki + värilegenda */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0B1120]/60 px-4 py-2.5 text-xs text-[#94A3B8]">
+          <span>
+            Kartassa{" "}
+            <strong className="font-mono text-[#F8FAFC]">
+              {treemapCompanies.length}
+            </strong>{" "}
+            työnantajaa (joista{" "}
+            <strong className="font-mono text-[#F97316]">
+              {filteredActiveCompanies.length}
+            </strong>{" "}
+            aktiivista)
+          </span>
+
+          <div className="flex items-center gap-3 font-mono text-[11px]">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-950 border border-emerald-700/60" />
+              10° vakaa
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#78350F] border border-[#F59E0B]/60" />
+              30–59°
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#7C2D12] border border-[#F97316]/70" />
+              60–79°
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#7F1D1D] border border-[#EF4444]/70" />
+              80–100°
+            </span>
+          </div>
+        </div>
+
+        {/* ============================================================
+            DESKTOP-NÄKYMÄ: FINVIZ-TYYLINEN TOIMIALALÄMPÖKARTTA (TREEMAP)
+           ============================================================ */}
+        {desktopView === "treemap" && (
+          <div className="hidden md:block p-2 bg-[#0B1120]">
+            {treemapCompanies.length === 0 ? (
+              <div className="px-6 py-16 text-center space-y-2">
+                <p className="text-sm font-medium text-[#F8FAFC]">
+                  Toimialalla &ldquo;{selectedIndustry}&rdquo; ei ole aktiivisia
+                  YT-signaaleja.
+                </p>
+                <p className="text-xs text-[#94A3B8]">
+                  Vaihda valitsimeksi &ldquo;Kaikki lämpökartassa&rdquo; nähdäksesi
+                  myös vakaat (10°) suuryritykset.
+                </p>
+              </div>
+            ) : (
+              <div
+                ref={treemapContainerRef}
+                className="relative w-full select-none"
+                style={{ height: `${TREEMAP_HEIGHT}px` }}
+              >
+                {/* 2. Toimialalohkot: oma 26px otsikkopalkki selkeästi laatikoiden yläpuolella */}
+                {treemapLayout.sectors.map((sector) => (
+                  <div
+                    key={sector.name}
+                    style={{
+                      left: `${sector.x0}px`,
+                      top: `${sector.y0}px`,
+                      width: `${sector.width}px`,
+                      height: `${sector.height}px`,
+                    }}
+                    className="absolute rounded-lg border border-[#1E293B] bg-[#10182B] overflow-hidden pointer-events-none"
+                  >
+                    <div className="flex h-[26px] items-center justify-between px-2.5 border-b border-[#1E293B] bg-[#0B1120]/95">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 truncate">
+                        {sector.name}
+                      </span>
+                      {sector.width >= 130 && (
+                        <span className="ml-2 shrink-0 font-mono text-[10px] text-slate-400">
+                          {sector.count}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (skaalautuva typografia) */}
+                {treemapLayout.leaves.map((leaf) => {
+                  const isSelected = activeCompanyId === leaf.company.id;
+                  const isStable = leaf.temp <= 10;
+                  const classes = getTreemapTileClasses(leaf.temp, isSelected);
+                  const eventTag = getEventTag(leaf.company.latest_event_type);
+                  const shortName = getShortName(leaf.company.name);
+
+                  const isLargeActive =
+                    !isStable && leaf.width >= 145 && leaf.height >= 92;
+                  const isMedium =
+                    !isLargeActive && leaf.width >= 88 && leaf.height >= 56;
+                  const isTiny = leaf.width < 72 || leaf.height < 42;
+
+                  return (
+                    <button
+                      key={leaf.company.id}
+                      type="button"
+                      onClick={() => onSelectCompany(leaf.company, timeframe)}
+                      onMouseEnter={() =>
+                        setHoveredTile({
+                          company: leaf.company,
+                          temp: leaf.temp,
+                          left: leaf.x0 + leaf.width / 2,
+                          top: leaf.y0,
+                        })
+                      }
+                      onMouseLeave={() => setHoveredTile(null)}
+                      style={{
+                        left: `${leaf.x0}px`,
+                        top: `${leaf.y0}px`,
+                        width: `${leaf.width}px`,
+                        height: `${leaf.height}px`,
+                      }}
+                      className={`absolute rounded-md border transition-all duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${classes.box} ${
+                        isLargeActive
+                          ? "p-3 flex flex-col justify-between"
+                          : "px-1.5 py-1 flex flex-col items-center justify-center text-center"
+                      }`}
+                    >
+                      {isLargeActive ? (
+                        <>
+                          <div className="flex items-start justify-between gap-2 w-full min-w-0">
+                            <span
+                              className={`font-bold text-sm lg:text-base leading-tight line-clamp-2 ${classes.nameText}`}
+                            >
+                              {leaf.company.name}
+                            </span>
+                            {leaf.company.temp_delta_24h !== 0 &&
+                              leaf.width >= 165 && (
+                                <span className="shrink-0 rounded bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white/85 tabular-nums">
+                                  {formatTempChange(leaf.company.temp_delta_24h)}
+                                </span>
+                              )}
+                          </div>
+
+                          <div className="flex items-end justify-between gap-2 w-full min-w-0">
+                            <span
+                              className={`font-mono text-2xl lg:text-3xl font-bold leading-none tabular-nums ${classes.tempText}`}
+                            >
+                              {leaf.temp}°
+                            </span>
+                            {eventTag && leaf.width >= 170 && (
+                              <span
+                                className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${classes.tagBox}`}
+                              >
+                                {eventTag}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      ) : isMedium ? (
+                        <>
+                          <span
+                            className={`w-full truncate font-semibold leading-tight ${
+                              isStable ? "text-[11.5px]" : "text-xs"
+                            } ${classes.nameText}`}
+                          >
+                            {shortName}
+                          </span>
+                          <div className="mt-0.5 flex items-center justify-center gap-1.5">
+                            <span
+                              className={`font-mono font-bold leading-tight tabular-nums ${
+                                isStable ? "text-xs" : "text-base"
+                              } ${classes.tempText}`}
+                            >
+                              {leaf.temp}°
+                            </span>
+                            {!isStable &&
+                              leaf.company.temp_delta_24h !== 0 &&
+                              leaf.width >= 115 && (
+                                <span className="font-mono text-[10px] text-white/70 tabular-nums">
+                                  {formatTempChange(leaf.company.temp_delta_24h)}
+                                </span>
+                              )}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <span
+                            className={`w-full truncate font-medium leading-tight ${
+                              isTiny ? "text-[10px]" : "text-[11px]"
+                            } ${classes.nameText}`}
+                          >
+                            {shortName}
+                          </span>
+                          <span
+                            className={`font-mono font-bold leading-tight tabular-nums ${
+                              isTiny ? "text-[10px]" : "text-[11px]"
+                            } ${classes.tempText}`}
+                          >
+                            {leaf.temp}°
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+
+                {/* Desktopin hover-tooltip */}
+                {hoveredTile && !activeCompanyId && (
+                  <div
+                    className="pointer-events-none absolute z-30 w-72 rounded-xl border border-[#334155] bg-[#0B1120]/95 p-3 shadow-2xl shadow-black/70 backdrop-blur-md"
+                    style={{
+                      left: `${Math.max(
+                        8,
+                        Math.min(treemapWidth - 296, hoveredTile.left - 144)
+                      )}px`,
+                      top: `${
+                        hoveredTile.top > 130
+                          ? hoveredTile.top - 114
+                          : Math.min(TREEMAP_HEIGHT - 122, hoveredTile.top + 38)
+                      }px`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-xs text-[#F8FAFC] truncate">
+                        {hoveredTile.company.name}
+                      </span>
+                      <span
+                        className="shrink-0 font-mono text-xs font-bold tabular-nums"
+                        style={{
+                          color: getTempStyle(hoveredTile.temp).hex,
+                        }}
+                      >
+                        {hoveredTile.temp}°
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+                      <span className="truncate">
+                        {hoveredTile.company.industry}
+                      </span>
+                      <span className="shrink-0 font-mono">
+                        {getSignalCountForTimeframe(
+                          hoveredTile.company,
+                          timeframe
+                        )}{" "}
+                        signaalia
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-300 truncate">
+                      {hoveredTile.company.latest_summary ??
+                        "Vakaa tilanne — ei tuoreita muutosneuvottelu-uutisia."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ============================================================
+            MOBIILINÄKYMÄ (< md) JA DESKTOPIN "KORTIT"-TILA: BENTO-SEINÄ
+           ============================================================ */}
+        <div
+          className={
+            desktopView === "cards"
+              ? "p-4 sm:p-5 space-y-5"
+              : "md:hidden p-4 space-y-5"
+          }
+        >
+          {filteredActiveCompanies.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[#94A3B8]">
+              Toimialalla ei ole aktiivisia YT-signaaleja. Avaa täysi lista
+              alta.
+            </div>
+          ) : (
+            <>
+              {/* Kuumimmat kortit (>= 60°) */}
+              {hotActiveCompanies.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#F97316]">
+                    <span>Kuumimmat (60°+)</span>
+                    <span>{hotActiveCompanies.length} kpl</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {hotActiveCompanies.map((company) => {
+                      const temp = getTempForTimeframe(company, timeframe);
+                      const style = getTempStyle(temp);
+                      const eventTag = getEventTag(company.latest_event_type);
+                      const delta = company.temp_delta_24h;
+
+                      return (
+                        <button
+                          key={company.id}
+                          type="button"
+                          onClick={() => onSelectCompany(company, timeframe)}
+                          className="group w-full text-left rounded-xl border border-[#1E293B] bg-[#0B1120]/90 hover:border-[#334155] hover:bg-[#0B1120] p-4 transition-all space-y-2.5 relative overflow-hidden"
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 w-1"
+                            style={{ backgroundColor: style.hex }}
+                          />
+
+                          <div className="flex items-start justify-between gap-3 pl-1.5">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-semibold text-base text-[#F8FAFC] group-hover:text-white truncate">
+                                  {company.name}
+                                </h3>
+                                {eventTag && (
+                                  <span
+                                    className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${style.bgClass} ${style.textClass} ${style.borderClass}`}
+                                  >
+                                    {eventTag}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                                {company.industry}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-col items-end shrink-0">
+                              <span
+                                className={`inline-flex items-center rounded-lg border px-2.5 py-1 font-mono text-base font-bold tabular-nums ${style.bgClass} ${style.textClass} ${style.borderClass}`}
+                              >
+                                {temp}°
+                              </span>
+                              <span
+                                className={`mt-1 inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums ${
+                                  delta > 0
+                                    ? "text-[#EF4444]"
+                                    : delta < 0
+                                      ? "text-[#10B981]"
+                                      : "text-[#94A3B8]"
+                                }`}
+                              >
+                                {delta > 0 ? (
+                                  <TrendingUp className="h-3 w-3" />
+                                ) : delta < 0 ? (
+                                  <TrendingDown className="h-3 w-3" />
+                                ) : (
+                                  <Minus className="h-3 w-3" />
+                                )}
+                                {formatTempChange(delta)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="pl-1.5 text-xs leading-relaxed text-[#94A3B8] line-clamp-2">
+                            {company.latest_summary ??
+                              "Ei tuoretta uutistiivistelmää."}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Muut aktiiviset (< 60°) */}
+              {moderateActiveCompanies.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                    <span>Tarkkailussa &amp; aktiiviset</span>
+                    <span>{moderateActiveCompanies.length} kpl</span>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {moderateActiveCompanies.map((company) => {
+                      const temp = getTempForTimeframe(company, timeframe);
+                      const style = getTempStyle(temp);
+                      const eventTag = getEventTag(company.latest_event_type);
+
+                      return (
+                        <button
+                          key={company.id}
+                          type="button"
+                          onClick={() => onSelectCompany(company, timeframe)}
+                          className="group text-left rounded-xl border border-[#1E293B] bg-[#0B1120]/85 hover:border-[#334155] hover:bg-[#0B1120] p-3 transition-all flex flex-col justify-between gap-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-xs sm:text-sm text-[#F8FAFC] leading-snug line-clamp-2">
+                              {company.name}
+                            </span>
+                            <span
+                              className={`shrink-0 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums ${style.bgClass} ${style.textClass} ${style.borderClass}`}
+                            >
+                              {temp}°
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                            <span className="truncate text-[#94A3B8]">
+                              {eventTag || company.industry}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Hillitty alapalkki: pääsy kaikkien työnantajien listaan */}
+        <div className="border-t border-[#1E293B] bg-[#0B1120]/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-[#94A3B8]">
+            Vakaalla perustasolla (10°):{" "}
+            <strong className="font-mono text-[#10B981]">
+              {Math.max(0, companies.length - allActiveCompanies.length)}
+            </strong>{" "}
+            työnantajaa
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setShowAllList((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E293B] bg-[#151E32] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:border-[#334155] hover:text-[#F8FAFC] transition-colors"
+          >
+            <List className="h-3.5 w-3.5 text-[#94A3B8]" />
+            <span>
+              {showAllList
+                ? "Piilota täysi lista"
+                : `Näytä kaikki ${allFilteredList.length} (lista)`}
+            </span>
+            {showAllList ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Valinnainen kaikkien työnantajien lista */}
+        {showAllList && (
+          <div className="border-t border-[#1E293B] bg-[#0B1120]/80 p-4 max-h-[380px] overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {allFilteredList.map((company) => {
+                const temp = getTempForTimeframe(company, timeframe);
+                const style = getTempStyle(temp);
+                return (
+                  <button
+                    key={company.id}
+                    type="button"
+                    onClick={() => onSelectCompany(company, timeframe)}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B]/80 bg-[#151E32]/70 px-3 py-2 text-left hover:border-[#334155] hover:bg-[#1E293B]/60 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-[#F8FAFC]">
+                        {company.name}
+                      </p>
+                      <p className="truncate text-[10px] text-[#94A3B8]">
+                        {company.industry}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${style.bgClass} ${style.textClass} ${style.borderClass}`}
+                    >
+                      {temp}°
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
