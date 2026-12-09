@@ -49,8 +49,10 @@ export async function POST(request: Request) {
     }
 
     // Esikatselutila ilman Supabase-tunnuksia
+    const supabaseUrl =
+      process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
     if (
-      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      !supabaseUrl ||
       !process.env.SUPABASE_SERVICE_ROLE_KEY ||
       companyId.startsWith("demo-")
     ) {
