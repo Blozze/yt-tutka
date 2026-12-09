@@ -177,70 +177,147 @@ function computeTreemapWeight(temp: number): number {
   return Math.round(122 + ((clamped - 80) / 20) * 24); // 122..146 (90° -> ~134)
 }
 
-function getTreemapTileClasses(temp: number, isSelected: boolean): {
-  box: string;
-  nameText: string;
-  tempText: string;
-  tagBox: string;
-} {
+interface TreemapTilePalette {
+  backgroundColor: string;
+  borderColor: string;
+  boxShadow?: string;
+  nameColor: string;
+  tempColor: string;
+  tagBackgroundColor: string;
+  tagBorderColor: string;
+  tagColor: string;
+}
+
+const TREEMAP_LEGEND = [
+  {
+    label: "10° vakaa",
+    backgroundColor: "rgba(6, 78, 59, 0.55)",
+    borderColor: "rgba(16, 185, 129, 0.45)",
+  },
+  {
+    label: "30–59°",
+    backgroundColor: "rgba(120, 53, 15, 0.9)",
+    borderColor: "rgba(245, 158, 11, 0.7)",
+  },
+  {
+    label: "60–79°",
+    backgroundColor: "rgba(124, 45, 18, 0.92)",
+    borderColor: "rgba(249, 115, 22, 0.8)",
+  },
+  {
+    label: "80–100°",
+    backgroundColor: "rgba(127, 29, 29, 0.94)",
+    borderColor: "rgba(239, 68, 68, 0.82)",
+  },
+] as const;
+
+/**
+ * Eksplisiittiset rgba-tyylit Treemap-soluille, jotta Next.js / Tailwind CSS -siivous
+ * ei voi koskaan pudottaa solujen tausta- tai reunavärejä pois tuotantokäännöksessä.
+ */
+function getTreemapTilePalette(
+  temp: number,
+  isHovered: boolean,
+  isSelected: boolean
+): TreemapTilePalette {
   if (temp >= 80) {
     return {
-      box: `bg-[#7F1D1D]/92 ${
-        isSelected
-          ? "border-[#F8FAFC] ring-1 ring-[#FCA5A5]"
-          : "border-[#EF4444]/75 hover:border-[#FCA5A5]"
-      } hover:bg-[#991B1B]`,
-      nameText: "text-[#F8FAFC]",
-      tempText: "text-[#FECACA]",
-      tagBox: "bg-[#450A0A]/85 text-[#FECACA] border-[#EF4444]/45",
+      backgroundColor: isHovered
+        ? "rgba(153, 27, 27, 0.96)"
+        : "rgba(127, 29, 29, 0.92)",
+      borderColor: isSelected
+        ? "#F8FAFC"
+        : isHovered
+          ? "rgba(252, 165, 165, 0.95)"
+          : "rgba(239, 68, 68, 0.78)",
+      boxShadow: isSelected
+        ? "0 0 0 1px rgba(252, 165, 165, 0.85)"
+        : undefined,
+      nameColor: "#F8FAFC",
+      tempColor: "#FECACA",
+      tagBackgroundColor: "rgba(69, 10, 10, 0.85)",
+      tagBorderColor: "rgba(239, 68, 68, 0.48)",
+      tagColor: "#FECACA",
     };
   }
   if (temp >= 60) {
     return {
-      box: `bg-[#7C2D12]/92 ${
-        isSelected
-          ? "border-[#F8FAFC] ring-1 ring-[#FDBA74]"
-          : "border-[#F97316]/75 hover:border-[#FDBA74]"
-      } hover:bg-[#9A3412]`,
-      nameText: "text-[#F8FAFC]",
-      tempText: "text-[#FED7AA]",
-      tagBox: "bg-[#431407]/85 text-[#FED7AA] border-[#F97316]/45",
+      backgroundColor: isHovered
+        ? "rgba(154, 52, 18, 0.96)"
+        : "rgba(124, 45, 18, 0.92)",
+      borderColor: isSelected
+        ? "#F8FAFC"
+        : isHovered
+          ? "rgba(253, 186, 116, 0.95)"
+          : "rgba(249, 115, 22, 0.78)",
+      boxShadow: isSelected
+        ? "0 0 0 1px rgba(253, 186, 116, 0.85)"
+        : undefined,
+      nameColor: "#F8FAFC",
+      tempColor: "#FED7AA",
+      tagBackgroundColor: "rgba(67, 20, 7, 0.85)",
+      tagBorderColor: "rgba(249, 115, 22, 0.48)",
+      tagColor: "#FED7AA",
     };
   }
   if (temp >= 30) {
     return {
-      box: `bg-[#78350F]/85 ${
-        isSelected
-          ? "border-[#F8FAFC] ring-1 ring-[#FCD34D]"
-          : "border-[#F59E0B]/60 hover:border-[#FCD34D]"
-      } hover:bg-[#92400E]/95`,
-      nameText: "text-[#F8FAFC]",
-      tempText: "text-[#FDE68A]",
-      tagBox: "bg-[#451A03]/85 text-[#FDE68A] border-[#F59E0B]/35",
+      backgroundColor: isHovered
+        ? "rgba(146, 64, 14, 0.95)"
+        : "rgba(120, 53, 15, 0.88)",
+      borderColor: isSelected
+        ? "#F8FAFC"
+        : isHovered
+          ? "rgba(252, 211, 77, 0.92)"
+          : "rgba(245, 158, 11, 0.65)",
+      boxShadow: isSelected
+        ? "0 0 0 1px rgba(252, 211, 77, 0.8)"
+        : undefined,
+      nameColor: "#F8FAFC",
+      tempColor: "#FDE68A",
+      tagBackgroundColor: "rgba(69, 26, 3, 0.85)",
+      tagBorderColor: "rgba(245, 158, 11, 0.42)",
+      tagColor: "#FDE68A",
     };
   }
   if (temp > 10) {
     return {
-      box: `bg-[#064E3B]/80 ${
-        isSelected
-          ? "border-[#F8FAFC] ring-1 ring-[#6EE7B7]"
-          : "border-[#10B981]/55 hover:border-[#6EE7B7]"
-      } hover:bg-[#065F46]/90`,
-      nameText: "text-[#F8FAFC]",
-      tempText: "text-[#A7F3D0]",
-      tagBox: "bg-[#022C22]/80 text-[#A7F3D0] border-[#10B981]/35",
+      backgroundColor: isHovered
+        ? "rgba(6, 95, 70, 0.92)"
+        : "rgba(6, 78, 59, 0.84)",
+      borderColor: isSelected
+        ? "#F8FAFC"
+        : isHovered
+          ? "rgba(110, 231, 183, 0.9)"
+          : "rgba(16, 185, 129, 0.58)",
+      boxShadow: isSelected
+        ? "0 0 0 1px rgba(110, 231, 183, 0.8)"
+        : undefined,
+      nameColor: "#F8FAFC",
+      tempColor: "#A7F3D0",
+      tagBackgroundColor: "rgba(2, 44, 34, 0.85)",
+      tagBorderColor: "rgba(16, 185, 129, 0.4)",
+      tagColor: "#A7F3D0",
     };
   }
-  // 10° vakaat taustakontekstilaatikot: hillitty tummanvihreä/harmaanvihreä
+  // 10° vakaat taustakontekstilaatikot: hillitty tummanvihreä
   return {
-    box: `bg-emerald-950/50 ${
-      isSelected
-        ? "border-[#F8FAFC] ring-1 ring-emerald-400/60"
-        : "border-emerald-800/40 hover:border-emerald-500/60"
-    } hover:bg-emerald-950/80`,
-    nameText: "text-slate-300",
-    tempText: "text-emerald-400/80",
-    tagBox: "bg-emerald-950/80 text-emerald-300 border-emerald-800/50",
+    backgroundColor: isHovered
+      ? "rgba(6, 78, 59, 0.68)"
+      : "rgba(6, 78, 59, 0.42)",
+    borderColor: isSelected
+      ? "#F8FAFC"
+      : isHovered
+        ? "rgba(52, 211, 153, 0.65)"
+        : "rgba(16, 185, 129, 0.34)",
+    boxShadow: isSelected
+      ? "0 0 0 1px rgba(52, 211, 153, 0.7)"
+      : undefined,
+    nameColor: "#CBD5E1",
+    tempColor: "rgba(52, 211, 153, 0.88)",
+    tagBackgroundColor: "rgba(2, 44, 34, 0.8)",
+    tagBorderColor: "rgba(16, 185, 129, 0.35)",
+    tagColor: "#6EE7B7",
   };
 }
 
@@ -644,22 +721,18 @@ export function HeatMap({
           </span>
 
           <div className="flex items-center gap-3 font-mono text-[11px]">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-950 border border-emerald-700/60" />
-              10° vakaa
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#78350F] border border-[#F59E0B]/60" />
-              30–59°
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#7C2D12] border border-[#F97316]/70" />
-              60–79°
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#7F1D1D] border border-[#EF4444]/70" />
-              80–100°
-            </span>
+            {TREEMAP_LEGEND.map((item) => (
+              <span key={item.label} className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm border"
+                  style={{
+                    backgroundColor: item.backgroundColor,
+                    borderColor: item.borderColor,
+                  }}
+                />
+                {item.label}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -710,11 +783,16 @@ export function HeatMap({
                   </div>
                 ))}
 
-                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (skaalautuva typografia) */}
+                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (eksplisiittiset inline-värit) */}
                 {treemapLayout.leaves.map((leaf) => {
                   const isSelected = activeCompanyId === leaf.company.id;
+                  const isHovered = hoveredTile?.company.id === leaf.company.id;
                   const isStable = leaf.temp <= 10;
-                  const classes = getTreemapTileClasses(leaf.temp, isSelected);
+                  const palette = getTreemapTilePalette(
+                    leaf.temp,
+                    isHovered,
+                    isSelected
+                  );
                   const eventTag = getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
@@ -743,8 +821,11 @@ export function HeatMap({
                         top: `${leaf.y0}px`,
                         width: `${leaf.width}px`,
                         height: `${leaf.height}px`,
+                        backgroundColor: palette.backgroundColor,
+                        borderColor: palette.borderColor,
+                        boxShadow: palette.boxShadow,
                       }}
-                      className={`absolute rounded-md border transition-all duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${classes.box} ${
+                      className={`absolute rounded-md border transition-colors duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${
                         isLargeActive
                           ? "p-3 flex flex-col justify-between"
                           : "px-1.5 py-1 flex flex-col items-center justify-center text-center"
@@ -754,7 +835,8 @@ export function HeatMap({
                         <>
                           <div className="flex items-start justify-between gap-2 w-full min-w-0">
                             <span
-                              className={`font-bold text-sm lg:text-base leading-tight line-clamp-2 ${classes.nameText}`}
+                              style={{ color: palette.nameColor }}
+                              className="font-bold text-sm lg:text-base leading-tight line-clamp-2"
                             >
                               {leaf.company.name}
                             </span>
@@ -768,13 +850,19 @@ export function HeatMap({
 
                           <div className="flex items-end justify-between gap-2 w-full min-w-0">
                             <span
-                              className={`font-mono text-2xl lg:text-3xl font-bold leading-none tabular-nums ${classes.tempText}`}
+                              style={{ color: palette.tempColor }}
+                              className="font-mono text-2xl lg:text-3xl font-bold leading-none tabular-nums"
                             >
                               {leaf.temp}°
                             </span>
                             {eventTag && leaf.width >= 170 && (
                               <span
-                                className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${classes.tagBox}`}
+                                style={{
+                                  backgroundColor: palette.tagBackgroundColor,
+                                  borderColor: palette.tagBorderColor,
+                                  color: palette.tagColor,
+                                }}
+                                className="truncate rounded border px-1.5 py-0.5 text-[10px] font-medium"
                               >
                                 {eventTag}
                               </span>
@@ -784,17 +872,19 @@ export function HeatMap({
                       ) : isMedium ? (
                         <>
                           <span
+                            style={{ color: palette.nameColor }}
                             className={`w-full truncate font-semibold leading-tight ${
                               isStable ? "text-[11.5px]" : "text-xs"
-                            } ${classes.nameText}`}
+                            }`}
                           >
                             {shortName}
                           </span>
                           <div className="mt-0.5 flex items-center justify-center gap-1.5">
                             <span
+                              style={{ color: palette.tempColor }}
                               className={`font-mono font-bold leading-tight tabular-nums ${
                                 isStable ? "text-xs" : "text-base"
-                              } ${classes.tempText}`}
+                              }`}
                             >
                               {leaf.temp}°
                             </span>
@@ -810,16 +900,18 @@ export function HeatMap({
                       ) : (
                         <>
                           <span
+                            style={{ color: palette.nameColor }}
                             className={`w-full truncate font-medium leading-tight ${
                               isTiny ? "text-[10px]" : "text-[11px]"
-                            } ${classes.nameText}`}
+                            }`}
                           >
                             {shortName}
                           </span>
                           <span
+                            style={{ color: palette.tempColor }}
                             className={`font-mono font-bold leading-tight tabular-nums ${
                               isTiny ? "text-[10px]" : "text-[11px]"
-                            } ${classes.tempText}`}
+                            }`}
                           >
                             {leaf.temp}°
                           </span>
