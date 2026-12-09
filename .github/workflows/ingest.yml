@@ -1,0 +1,15 @@
+﻿name: YT-tutka Ingest
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger YT-tutka news ingest
+        run: |
+          curl --fail-with-body -sS -X POST "https://yt-tutka-zyu4s3tt5a-lz.a.run.app/api/cron/ingest?days=7" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
