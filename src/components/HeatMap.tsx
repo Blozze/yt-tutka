@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import {
   ChevronDown,
@@ -178,7 +184,8 @@ function computeTreemapWeight(temp: number): number {
 }
 
 interface TreemapTilePalette {
-  backgroundColor: string;
+  tileBg: string;
+  tileBgHover: string;
   borderColor: string;
   boxShadow?: string;
   nameColor: string;
@@ -188,48 +195,48 @@ interface TreemapTilePalette {
   tagColor: string;
 }
 
+type TileCssVars = CSSProperties & {
+  "--tile-bg": string;
+  "--tile-bg-hover": string;
+};
+
 const TREEMAP_LEGEND = [
   {
     label: "10° vakaa",
-    backgroundColor: "rgba(6, 78, 59, 0.55)",
-    borderColor: "rgba(16, 185, 129, 0.45)",
+    backgroundColor: "rgba(6, 95, 70, 0.32)",
+    borderColor: "rgba(16, 185, 129, 0.55)",
   },
   {
     label: "30–59°",
-    backgroundColor: "rgba(120, 53, 15, 0.9)",
-    borderColor: "rgba(245, 158, 11, 0.7)",
+    backgroundColor: "rgba(180, 83, 9, 0.32)",
+    borderColor: "rgba(245, 158, 11, 0.6)",
   },
   {
     label: "60–79°",
-    backgroundColor: "rgba(124, 45, 18, 0.92)",
-    borderColor: "rgba(249, 115, 22, 0.8)",
+    backgroundColor: "rgba(234, 88, 12, 0.22)",
+    borderColor: "rgba(249, 115, 22, 0.65)",
   },
   {
     label: "80–100°",
-    backgroundColor: "rgba(127, 29, 29, 0.94)",
-    borderColor: "rgba(239, 68, 68, 0.82)",
+    backgroundColor: "rgba(220, 38, 38, 0.24)",
+    borderColor: "rgba(239, 68, 68, 0.7)",
   },
 ] as const;
 
 /**
- * Eksplisiittiset rgba-tyylit Treemap-soluille, jotta Next.js / Tailwind CSS -siivous
- * ei voi koskaan pudottaa solujen tausta- tai reunavärejä pois tuotantokäännöksessä.
+ * Eksplisiittiset CSS-muuttujat (`--tile-bg`, `--tile-bg-hover`) ja reunavärit
+ * lämpökartan ruuduille, jotta Tailwindin luokkajärjestys tai CSS-siivous
+ * ei voi koskaan yliajaa tai pudottaa värejä tuotantokäännöksessä.
  */
 function getTreemapTilePalette(
   temp: number,
-  isHovered: boolean,
-  isSelected: boolean
+  isSelected = false
 ): TreemapTilePalette {
   if (temp >= 80) {
     return {
-      backgroundColor: isHovered
-        ? "rgba(153, 27, 27, 0.96)"
-        : "rgba(127, 29, 29, 0.92)",
-      borderColor: isSelected
-        ? "#F8FAFC"
-        : isHovered
-          ? "rgba(252, 165, 165, 0.95)"
-          : "rgba(239, 68, 68, 0.78)",
+      tileBg: "rgba(220, 38, 38, 0.24)",
+      tileBgHover: "rgba(220, 38, 38, 0.36)",
+      borderColor: isSelected ? "#F8FAFC" : "rgba(239, 68, 68, 0.7)",
       boxShadow: isSelected
         ? "0 0 0 1px rgba(252, 165, 165, 0.85)"
         : undefined,
@@ -242,14 +249,9 @@ function getTreemapTilePalette(
   }
   if (temp >= 60) {
     return {
-      backgroundColor: isHovered
-        ? "rgba(154, 52, 18, 0.96)"
-        : "rgba(124, 45, 18, 0.92)",
-      borderColor: isSelected
-        ? "#F8FAFC"
-        : isHovered
-          ? "rgba(253, 186, 116, 0.95)"
-          : "rgba(249, 115, 22, 0.78)",
+      tileBg: "rgba(234, 88, 12, 0.22)",
+      tileBgHover: "rgba(234, 88, 12, 0.34)",
+      borderColor: isSelected ? "#F8FAFC" : "rgba(249, 115, 22, 0.65)",
       boxShadow: isSelected
         ? "0 0 0 1px rgba(253, 186, 116, 0.85)"
         : undefined,
@@ -262,14 +264,9 @@ function getTreemapTilePalette(
   }
   if (temp >= 30) {
     return {
-      backgroundColor: isHovered
-        ? "rgba(146, 64, 14, 0.95)"
-        : "rgba(120, 53, 15, 0.88)",
-      borderColor: isSelected
-        ? "#F8FAFC"
-        : isHovered
-          ? "rgba(252, 211, 77, 0.92)"
-          : "rgba(245, 158, 11, 0.65)",
+      tileBg: "rgba(180, 83, 9, 0.32)",
+      tileBgHover: "rgba(180, 83, 9, 0.44)",
+      borderColor: isSelected ? "#F8FAFC" : "rgba(245, 158, 11, 0.6)",
       boxShadow: isSelected
         ? "0 0 0 1px rgba(252, 211, 77, 0.8)"
         : undefined,
@@ -280,44 +277,19 @@ function getTreemapTilePalette(
       tagColor: "#FDE68A",
     };
   }
-  if (temp > 10) {
-    return {
-      backgroundColor: isHovered
-        ? "rgba(6, 95, 70, 0.92)"
-        : "rgba(6, 78, 59, 0.84)",
-      borderColor: isSelected
-        ? "#F8FAFC"
-        : isHovered
-          ? "rgba(110, 231, 183, 0.9)"
-          : "rgba(16, 185, 129, 0.58)",
-      boxShadow: isSelected
-        ? "0 0 0 1px rgba(110, 231, 183, 0.8)"
-        : undefined,
-      nameColor: "#F8FAFC",
-      tempColor: "#A7F3D0",
-      tagBackgroundColor: "rgba(2, 44, 34, 0.85)",
-      tagBorderColor: "rgba(16, 185, 129, 0.4)",
-      tagColor: "#A7F3D0",
-    };
-  }
-  // 10° vakaat taustakontekstilaatikot: hillitty tummanvihreä
+  const isStable = temp <= 10;
   return {
-    backgroundColor: isHovered
-      ? "rgba(6, 78, 59, 0.68)"
-      : "rgba(6, 78, 59, 0.42)",
-    borderColor: isSelected
-      ? "#F8FAFC"
-      : isHovered
-        ? "rgba(52, 211, 153, 0.65)"
-        : "rgba(16, 185, 129, 0.34)",
+    tileBg: "rgba(6, 95, 70, 0.32)",
+    tileBgHover: "rgba(6, 95, 70, 0.44)",
+    borderColor: isSelected ? "#F8FAFC" : "rgba(16, 185, 129, 0.55)",
     boxShadow: isSelected
-      ? "0 0 0 1px rgba(52, 211, 153, 0.7)"
+      ? "0 0 0 1px rgba(110, 231, 183, 0.8)"
       : undefined,
-    nameColor: "#CBD5E1",
-    tempColor: "rgba(52, 211, 153, 0.88)",
-    tagBackgroundColor: "rgba(2, 44, 34, 0.8)",
-    tagBorderColor: "rgba(16, 185, 129, 0.35)",
-    tagColor: "#6EE7B7",
+    nameColor: isStable ? "#CBD5E1" : "#F8FAFC",
+    tempColor: isStable ? "rgba(52, 211, 153, 0.92)" : "#A7F3D0",
+    tagBackgroundColor: "rgba(2, 44, 34, 0.85)",
+    tagBorderColor: "rgba(16, 185, 129, 0.4)",
+    tagColor: "#A7F3D0",
   };
 }
 
@@ -783,16 +755,11 @@ export function HeatMap({
                   </div>
                 ))}
 
-                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (eksplisiittiset inline-värit) */}
+                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (CSS-muuttujat --tile-bg / --tile-bg-hover) */}
                 {treemapLayout.leaves.map((leaf) => {
                   const isSelected = activeCompanyId === leaf.company.id;
-                  const isHovered = hoveredTile?.company.id === leaf.company.id;
                   const isStable = leaf.temp <= 10;
-                  const palette = getTreemapTilePalette(
-                    leaf.temp,
-                    isHovered,
-                    isSelected
-                  );
+                  const palette = getTreemapTilePalette(leaf.temp, isSelected);
                   const eventTag = getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
@@ -801,6 +768,17 @@ export function HeatMap({
                   const isMedium =
                     !isLargeActive && leaf.width >= 88 && leaf.height >= 56;
                   const isTiny = leaf.width < 72 || leaf.height < 42;
+
+                  const tileStyle: TileCssVars = {
+                    left: `${leaf.x0}px`,
+                    top: `${leaf.y0}px`,
+                    width: `${leaf.width}px`,
+                    height: `${leaf.height}px`,
+                    "--tile-bg": palette.tileBg,
+                    "--tile-bg-hover": palette.tileBgHover,
+                    borderColor: palette.borderColor,
+                    boxShadow: palette.boxShadow,
+                  };
 
                   return (
                     <button
@@ -816,16 +794,8 @@ export function HeatMap({
                         })
                       }
                       onMouseLeave={() => setHoveredTile(null)}
-                      style={{
-                        left: `${leaf.x0}px`,
-                        top: `${leaf.y0}px`,
-                        width: `${leaf.width}px`,
-                        height: `${leaf.height}px`,
-                        backgroundColor: palette.backgroundColor,
-                        borderColor: palette.borderColor,
-                        boxShadow: palette.boxShadow,
-                      }}
-                      className={`absolute rounded-md border transition-colors duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${
+                      style={tileStyle}
+                      className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${
                         isLargeActive
                           ? "p-3 flex flex-col justify-between"
                           : "px-1.5 py-1 flex flex-col items-center justify-center text-center"
@@ -1001,15 +971,26 @@ export function HeatMap({
                     {hotActiveCompanies.map((company) => {
                       const temp = getTempForTimeframe(company, timeframe);
                       const style = getTempStyle(temp);
+                      const palette = getTreemapTilePalette(
+                        temp,
+                        activeCompanyId === company.id
+                      );
                       const eventTag = getEventTag(company.latest_event_type);
                       const delta = company.temp_delta_24h;
+                      const cardStyle: TileCssVars = {
+                        "--tile-bg": palette.tileBg,
+                        "--tile-bg-hover": palette.tileBgHover,
+                        borderColor: palette.borderColor,
+                        boxShadow: palette.boxShadow,
+                      };
 
                       return (
                         <button
                           key={company.id}
                           type="button"
                           onClick={() => onSelectCompany(company, timeframe)}
-                          className="group w-full text-left rounded-xl border border-[#1E293B] bg-[#0B1120]/90 hover:border-[#334155] hover:bg-[#0B1120] p-4 transition-all space-y-2.5 relative overflow-hidden"
+                          style={cardStyle}
+                          className="group w-full text-left rounded-xl border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] p-4 transition-colors space-y-2.5 relative overflow-hidden"
                         >
                           <div
                             className="absolute inset-y-0 left-0 w-1"
@@ -1084,14 +1065,25 @@ export function HeatMap({
                     {moderateActiveCompanies.map((company) => {
                       const temp = getTempForTimeframe(company, timeframe);
                       const style = getTempStyle(temp);
+                      const palette = getTreemapTilePalette(
+                        temp,
+                        activeCompanyId === company.id
+                      );
                       const eventTag = getEventTag(company.latest_event_type);
+                      const cardStyle: TileCssVars = {
+                        "--tile-bg": palette.tileBg,
+                        "--tile-bg-hover": palette.tileBgHover,
+                        borderColor: palette.borderColor,
+                        boxShadow: palette.boxShadow,
+                      };
 
                       return (
                         <button
                           key={company.id}
                           type="button"
                           onClick={() => onSelectCompany(company, timeframe)}
-                          className="group text-left rounded-xl border border-[#1E293B] bg-[#0B1120]/85 hover:border-[#334155] hover:bg-[#0B1120] p-3 transition-all flex flex-col justify-between gap-2"
+                          style={cardStyle}
+                          className="group text-left rounded-xl border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] p-3 transition-colors flex flex-col justify-between gap-2"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <span className="font-semibold text-xs sm:text-sm text-[#F8FAFC] leading-snug line-clamp-2">
