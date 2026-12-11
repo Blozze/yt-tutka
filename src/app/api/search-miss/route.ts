@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,19 @@ function sanitizeAndValidateQuery(raw: unknown): string | null {
   return cleaned;
 }
 
+function getSupabaseClient() {
+  // Käytä ensisijaisesti samaa julkista palvelinasiakasta kuin etusivu (`src/lib/data.ts`),
+  // ja varalla projektin admin-asiakasta jos vain service-role on asetettu.
+  const serverClient = createServerSupabaseClient();
+  if (serverClient) return serverClient;
+
+  try {
+    return createAdminSupabaseClient();
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   try {
     let body: unknown;
@@ -64,16 +78,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, ignored: true }, { status: 200 });
     }
 
-    const supabase = createServerSupabaseClient();
+    const supabase = getSupabaseClient();
     if (!supabase) {
-      console.error(
-        "search-miss error:",
-        "Supabase-ympäristömuuttujat (SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL ja ANON_KEY) puuttuvat."
-      );
-      return NextResponse.json(
-        { ok: false, error: "Supabase not configured" },
-        { status: 500 }
-      );
+      const msg = "Supabase client is not configured";
+      console.error("search-miss error:", msg);
+      return NextResponse.json({ ok: false, error: msg }, { status: 500 });
     }
 
     const { error } = await supabase.rpc("log_missing_search", {
@@ -91,9 +100,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, logged: true }, { status: 200 });
   } catch (err) {
     console.error("search-miss error:", err);
-    return NextResponse.json(
-      { ok: false, error: "Internal server error" },
-      { status: 500 }
-    );
+    const message =
+      err instanceof Error ? err.message : "Internal server error";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }

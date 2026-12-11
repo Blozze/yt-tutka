@@ -19,7 +19,7 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const loggedMissesRef = useRef<Set<string>>(new Set());
+  const lastLoggedMissRef = useRef<string | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -54,15 +54,17 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
     setActiveIndex(0);
   }, [normalizedQuery]);
 
-  // Hiljainen tyhjien hakujen lokitus (1500 ms debounce, >= 3 merkkiä, 0 osumaa)
+  // Hiljainen tyhjien hakujen lokitus (1500 ms debounce aina kun >= 3 merkkiä ja 0 hakutulosta)
   useEffect(() => {
-    if (isDemoMode) return;
-    if (normalizedQuery.length < 3 || results.length > 0) return;
-    if (loggedMissesRef.current.has(normalizedQuery)) return;
+    if (normalizedQuery.length < 3 || results.length > 0) {
+      lastLoggedMissRef.current = null;
+      return;
+    }
+    if (lastLoggedMissRef.current === normalizedQuery) return;
 
     const trimmedQuery = query.trim();
     const timer = setTimeout(() => {
-      loggedMissesRef.current.add(normalizedQuery);
+      lastLoggedMissRef.current = normalizedQuery;
       fetch("/api/search-miss", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,7 +76,7 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [query, normalizedQuery, results.length, isDemoMode]);
+  }, [query, normalizedQuery, results.length]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
