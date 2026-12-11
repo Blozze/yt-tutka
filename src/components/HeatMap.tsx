@@ -767,31 +767,42 @@ export function HeatMap({
                     : getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
-                  const isTinyTile = leaf.width < 52 || leaf.height < 24;
+                  const isVerticalStripTile =
+                    leaf.width < 60 && leaf.height >= 85;
+                  const isTinyTile =
+                    !isVerticalStripTile &&
+                    ((leaf.width < 56 && leaf.height < 85) || leaf.height < 24);
                   const isLowTile =
-                    !isTinyTile && leaf.height >= 24 && leaf.height < 52;
+                    !isVerticalStripTile &&
+                    !isTinyTile &&
+                    leaf.height >= 24 &&
+                    leaf.height < 52;
                   const isNarrowTallTile =
+                    !isVerticalStripTile &&
                     !isTinyTile &&
                     !isLowTile &&
-                    leaf.width >= 52 &&
+                    leaf.width >= 56 &&
                     leaf.width < 95 &&
                     leaf.height >= 52;
                   const canShowStatusPill =
+                    !isVerticalStripTile &&
                     !isTinyTile &&
                     !isLowTile &&
                     !isNarrowTallTile &&
                     leaf.width >= 195 &&
                     leaf.height >= 105;
 
-                  const tileLayoutClass = isTinyTile
-                    ? "p-0.5 flex items-center justify-center text-center"
-                    : isLowTile
-                      ? "flex flex-row items-center justify-between gap-1.5 px-2 py-0 leading-none text-left"
-                      : isNarrowTallTile
-                        ? "flex flex-col items-center justify-center gap-0.5 px-1 py-1 leading-tight text-center"
-                        : canShowStatusPill
-                          ? "p-3 flex flex-col justify-between text-left"
-                          : "p-2.5 flex flex-col justify-between text-left";
+                  const tileLayoutClass = isVerticalStripTile
+                    ? "flex flex-col items-center justify-center px-0.5 py-2 text-center"
+                    : isTinyTile
+                      ? "p-0.5 flex items-center justify-center text-center"
+                      : isLowTile
+                        ? "flex flex-row items-center justify-between gap-1.5 px-2 py-0 leading-none text-left"
+                        : isNarrowTallTile
+                          ? "flex flex-col items-center justify-center gap-0.5 px-1 py-1 leading-tight text-center"
+                          : canShowStatusPill
+                            ? "p-3 flex flex-col justify-between text-left"
+                            : "p-2.5 flex flex-col justify-between text-left";
 
                   const tileStyle: TileCssVars = {
                     left: `${leaf.x0}px`,
@@ -822,7 +833,25 @@ export function HeatMap({
                       style={tileStyle}
                       className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${tileLayoutClass}`}
                     >
-                      {isTinyTile ? (
+                      {isVerticalStripTile ? (
+                        <>
+                          <span
+                            style={{
+                              color: palette.nameColor,
+                              writingMode: "vertical-rl",
+                            }}
+                            className="rotate-180 text-[11px] font-medium truncate max-h-[calc(100%-28px)] leading-none"
+                          >
+                            {shortName}
+                          </span>
+                          <span
+                            style={{ color: palette.tempColor }}
+                            className="font-mono text-xs font-bold leading-none shrink-0 mt-1.5 tabular-nums"
+                          >
+                            {leaf.temp}°
+                          </span>
+                        </>
+                      ) : isTinyTile ? (
                         <span
                           style={{ color: palette.tempColor }}
                           className="font-mono text-[11px] font-bold leading-none tabular-nums"
