@@ -7,7 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
+import {
+  hierarchy,
+  treemap,
+  treemapSquarify,
+  type HierarchyRectangularNode,
+} from "d3-hierarchy";
 import {
   ChevronDown,
   ChevronUp,
@@ -107,6 +112,259 @@ const FLAGSHIP_SLUGS = new Set([
 ]);
 
 const TREEMAP_HEIGHT = 520;
+const MIN_SIDE_BY_SIDE_WIDTH = 85;
+const MIN_STACK_HEIGHT = 56;
+const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
+
+function layoutHorizontalSlices(
+  nodes: HierarchyRectangularNode<TreemapCompanyDatum>[],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
+  const total = nodes.reduce((sum, n) => sum + Math.max(0, n.value ?? 0), 0);
+  if (total <= 0 || nodes.length === 0) return;
+  const dy = y1 - y0;
+  let y = y0;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const h =
+      i === nodes.length - 1
+        ? y1 - y
+        : (Math.max(0, node.value ?? 0) / total) * dy;
+    node.x0 = x0;
+    node.x1 = x1;
+    node.y0 = y;
+    node.y1 = y + h;
+    y += h;
+  }
+}
+
+function layoutVerticalColumns(
+  nodes: HierarchyRectangularNode<TreemapCompanyDatum>[],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
+  const total = nodes.reduce((sum, n) => sum + Math.max(0, n.value ?? 0), 0);
+  if (total <= 0 || nodes.length === 0) return;
+  const dx = x1 - x0;
+  let x = x0;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const w =
+      i === nodes.length - 1
+        ? x1 - x
+        : (Math.max(0, node.value ?? 0) / total) * dx;
+    node.x0 = x;
+    node.x1 = x + w;
+    node.y0 = y0;
+    node.y1 = y1;
+    x += w;
+  }
+}
+
+function worstAspectRatio(
+  rowValues: number[],
+  rowSum: number,
+  stripLength: number,
+  remainingArea: number,
+  remainingValue: number
+): number {
+  if (rowValues.length === 0 || rowSum <= 0 || stripLength <= 0 || remainingValue <= 0) {
+    return Infinity;
+  }
+  const rowArea = (rowSum / remainingValue) * remainingArea;
+  const thickness = rowArea / stripLength;
+  if (thickness <= 0) return Infinity;
+
+  let worst = 0;
+  for (const val of rowValues) {
+    const itemLen = (val / rowSum) * stripLength;
+    if (itemLen <= 0) continue;
+    const ratio = Math.max(
+      (itemLen / thickness) / GOLDEN_RATIO,
+      (thickness / itemLen) * GOLDEN_RATIO
+    );
+    if (ratio > worst) worst = ratio;
+  }
+  return worst;
+}
+
+/**
+ * Mukautettu D3-treemap-jako:
+ * - Päätasolla (toimialat) käytetään normaalia `treemapSquarify`-jakoa.
+ * - Toimialojen sisällä estetään kapeat (< 85 px) vierekkäiset pystysuikaleet:
+ *   jos rinnakkain jakaminen tekisi yksittäisestä ruudusta kapeamman kuin 85 px
+ *   ja korkeutta on >= 56 px, ruudut pinotaan allekkain täysleveiksi vaakaruuduiksi.
+ */
+function smartHorizontalSquarify(
+  parent: HierarchyRectangularNode<TreemapCompanyDatum>,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
+  if (parent.depth === 0) {
+    treemapSquarify(parent, x0, y0, x1, y1);
+    return;
+  }
+
+  const children = parent.children;
+  if (!children || children.length === 0) return;
+
+  if (children.length === 1) {
+    children[0].x0 = x0;
+    children[0].y0 = y0;
+    children[0].x1 = x1;
+    children[0].y1 = y1;
+    return;
+  }
+
+  let rx0 = x0;
+  let ry0 = y0;
+  const rx1 = x1;
+  const ry1 = y1;
+  let i0 = 0;
+  let remainingValue = children.reduce(
+    (sum, n) => sum + Math.max(0, n.value ?? 0),
+    0
+  );
+
+  while (i0 < children.length) {
+    const dx = rx1 - rx0;
+    const dy = ry1 - ry0;
+    const remCount = children.length - i0;
+
+    if (remCount === 1 || remainingValue <= 0) {
+      layoutHorizontalSlices(children.slice(i0), rx0, ry0, rx1, ry1);
+      break;
+    }
+
+    // Jos jäljellä oleva suorakulmio on niin kapea, ettei edes 2 ruutua mahdu rinnakkain >= 85 px leveinä,
+    // ja korkeutta on >= 56 px, pinoa loput allekkain leveiksi vaakaruuduiksi.
+    if (dx < MIN_SIDE_BY_SIDE_WIDTH * 2 && dy >= MIN_STACK_HEIGHT) {
+      layoutHorizontalSlices(children.slice(i0), rx0, ry0, rx1, ry1);
+      break;
+    }
+
+    const remainingArea = dx * dy;
+    const placeSideBySideRow = dx <= dy;
+
+    if (placeSideBySideRow) {
+      // Rakenna yläreunaan vaakasuuntainen rivi (ruudut vierekkäin) varmistaen jokaisen leveys >= 85 px
+      const rowNodes = [children[i0]];
+      const rowValues = [Math.max(0, children[i0].value ?? 0)];
+      let rowSum = rowValues[0];
+      let bestScore = worstAspectRatio(
+        rowValues,
+        rowSum,
+        dx,
+        remainingArea,
+        remainingValue
+      );
+
+      for (let j = i0 + 1; j < children.length; j++) {
+        const nextVal = Math.max(0, children[j].value ?? 0);
+        const nextSum = rowSum + nextVal;
+        const nextValues = [...rowValues, nextVal];
+
+        // Estä kapeat vierekkäiset suikaleet (< 85 px), kun pystytilaa riittää (>= 56 px)
+        if (dy >= MIN_STACK_HEIGHT && nextSum > 0) {
+          const minValInRow = Math.min(...nextValues);
+          const minTileWidth = (minValInRow / nextSum) * dx;
+          if (minTileWidth < MIN_SIDE_BY_SIDE_WIDTH) {
+            break;
+          }
+        }
+
+        const nextScore = worstAspectRatio(
+          nextValues,
+          nextSum,
+          dx,
+          remainingArea,
+          remainingValue
+        );
+        if (nextScore <= bestScore) {
+          rowNodes.push(children[j]);
+          rowValues.push(nextVal);
+          rowSum = nextSum;
+          bestScore = nextScore;
+        } else {
+          break;
+        }
+      }
+
+      const rowHeight =
+        i0 + rowNodes.length === children.length
+          ? dy
+          : (rowSum / remainingValue) * dy;
+
+      layoutVerticalColumns(rowNodes, rx0, ry0, rx1, ry0 + rowHeight);
+      ry0 += rowHeight;
+      i0 += rowNodes.length;
+      remainingValue -= rowSum;
+    } else {
+      // Rakenna vasempaan reunaan pystypino (ruudut allekkain sarakkeessa)
+      const colNodes = [children[i0]];
+      const colValues = [Math.max(0, children[i0].value ?? 0)];
+      let colSum = colValues[0];
+      let bestScore = worstAspectRatio(
+        colValues,
+        colSum,
+        dy,
+        remainingArea,
+        remainingValue
+      );
+
+      for (let j = i0 + 1; j < children.length; j++) {
+        const nextVal = Math.max(0, children[j].value ?? 0);
+        const nextSum = colSum + nextVal;
+        const nextValues = [...colValues, nextVal];
+        const nextScore = worstAspectRatio(
+          nextValues,
+          nextSum,
+          dy,
+          remainingArea,
+          remainingValue
+        );
+        if (nextScore <= bestScore) {
+          colNodes.push(children[j]);
+          colValues.push(nextVal);
+          colSum = nextSum;
+          bestScore = nextScore;
+        } else {
+          break;
+        }
+      }
+
+      const colWidth =
+        i0 + colNodes.length === children.length
+          ? dx
+          : (colSum / remainingValue) * dx;
+      const leftoverWidth = dx - colWidth;
+      const hasMoreAfterCol = i0 + colNodes.length < children.length;
+
+      // Jos pystysarake tai sen oikealle jäävä osa olisi kapeampi kuin 85 px (ja korkeus >= 56 px),
+      // pinoa jäljellä olevat ruudut allekkain täysleveinä vaakaruutuina.
+      if (
+        dy >= MIN_STACK_HEIGHT &&
+        (colWidth < MIN_SIDE_BY_SIDE_WIDTH ||
+          (hasMoreAfterCol && leftoverWidth < MIN_SIDE_BY_SIDE_WIDTH))
+      ) {
+        layoutHorizontalSlices(children.slice(i0), rx0, ry0, rx1, ry1);
+        break;
+      }
+
+      layoutHorizontalSlices(colNodes, rx0, ry0, rx0 + colWidth, ry1);
+      rx0 += colWidth;
+      i0 += colNodes.length;
+      remainingValue -= colSum;
+    }
+  }
+}
 
 function getEventTag(eventType: SignalEventType | null): string | null {
   if (!eventType) return null;
@@ -449,7 +707,7 @@ export function HeatMap({
       .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 
     const layout = treemap<TreemapCompanyDatum>()
-      .tile(treemapSquarify)
+      .tile(smartHorizontalSquarify)
       .size([treemapWidth, treemapHeight])
       .paddingOuter(5)
       .paddingInner(4)
@@ -767,42 +1025,32 @@ export function HeatMap({
                     : getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
-                  const isVerticalStripTile =
-                    leaf.width < 60 && leaf.height >= 85;
                   const isTinyTile =
-                    !isVerticalStripTile &&
-                    ((leaf.width < 56 && leaf.height < 85) || leaf.height < 24);
+                    leaf.height < 24 ||
+                    (leaf.height < 52 && leaf.width < 65);
                   const isLowTile =
-                    !isVerticalStripTile &&
-                    !isTinyTile &&
-                    leaf.height >= 24 &&
-                    leaf.height < 52;
-                  const isNarrowTallTile =
-                    !isVerticalStripTile &&
+                    !isTinyTile && leaf.height < 52 && leaf.width >= 65;
+                  const isNarrowTile =
                     !isTinyTile &&
                     !isLowTile &&
-                    leaf.width >= 56 &&
                     leaf.width < 95 &&
                     leaf.height >= 52;
                   const canShowStatusPill =
-                    !isVerticalStripTile &&
                     !isTinyTile &&
                     !isLowTile &&
-                    !isNarrowTallTile &&
+                    !isNarrowTile &&
                     leaf.width >= 195 &&
                     leaf.height >= 105;
 
-                  const tileLayoutClass = isVerticalStripTile
-                    ? "flex flex-col items-center justify-center px-0.5 py-2 text-center"
-                    : isTinyTile
-                      ? "p-0.5 flex items-center justify-center text-center"
-                      : isLowTile
-                        ? "flex flex-row items-center justify-between gap-1.5 px-2 py-0 leading-none text-left"
-                        : isNarrowTallTile
-                          ? "flex flex-col items-center justify-center gap-0.5 px-1 py-1 leading-tight text-center"
-                          : canShowStatusPill
-                            ? "p-3 flex flex-col justify-between text-left"
-                            : "p-2.5 flex flex-col justify-between text-left";
+                  const tileLayoutClass = isTinyTile
+                    ? "p-0.5 flex items-center justify-center text-center"
+                    : isLowTile
+                      ? "flex flex-row items-center justify-between gap-1.5 px-2 leading-none text-left"
+                      : isNarrowTile
+                        ? "flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 text-center leading-tight"
+                        : canShowStatusPill
+                          ? "p-3 flex flex-col justify-between text-left"
+                          : "p-2.5 flex flex-col justify-between text-left";
 
                   const tileStyle: TileCssVars = {
                     left: `${leaf.x0}px`,
@@ -833,25 +1081,7 @@ export function HeatMap({
                       style={tileStyle}
                       className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${tileLayoutClass}`}
                     >
-                      {isVerticalStripTile ? (
-                        <>
-                          <span
-                            style={{
-                              color: palette.nameColor,
-                              writingMode: "vertical-rl",
-                            }}
-                            className="rotate-180 text-[11px] font-medium truncate max-h-[calc(100%-28px)] leading-none"
-                          >
-                            {shortName}
-                          </span>
-                          <span
-                            style={{ color: palette.tempColor }}
-                            className="font-mono text-xs font-bold leading-none shrink-0 mt-1.5 tabular-nums"
-                          >
-                            {leaf.temp}°
-                          </span>
-                        </>
-                      ) : isTinyTile ? (
+                      {isTinyTile ? (
                         <span
                           style={{ color: palette.tempColor }}
                           className="font-mono text-[11px] font-bold leading-none tabular-nums"
@@ -873,7 +1103,7 @@ export function HeatMap({
                             {leaf.temp}°
                           </span>
                         </>
-                      ) : isNarrowTallTile ? (
+                      ) : isNarrowTile ? (
                         <>
                           <span
                             style={{ color: palette.nameColor }}
