@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -61,6 +62,11 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-[#0B1120] text-[#F8FAFC] font-sans antialiased terminal-grid-bg flex flex-col">
         {children}
+        <Script
+          src="https://cloud.umami.is/script.js"
+          data-website-id="47cbd0ec-1cf6-4c5b-baf0-c46fcb8c5dd0"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
