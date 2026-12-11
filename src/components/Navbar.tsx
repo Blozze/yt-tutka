@@ -19,6 +19,7 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const loggedMissesRef = useRef<Set<string>>(new Set());
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -52,6 +53,28 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
   useEffect(() => {
     setActiveIndex(0);
   }, [normalizedQuery]);
+
+  // Hiljainen tyhjien hakujen lokitus (1500 ms debounce, >= 3 merkkiä, 0 osumaa)
+  useEffect(() => {
+    if (isDemoMode) return;
+    if (normalizedQuery.length < 3 || results.length > 0) return;
+    if (loggedMissesRef.current.has(normalizedQuery)) return;
+
+    const trimmedQuery = query.trim();
+    const timer = setTimeout(() => {
+      loggedMissesRef.current.add(normalizedQuery);
+      fetch("/api/search-miss", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: trimmedQuery }),
+        keepalive: true,
+      }).catch(() => {
+        // Hiljainen taustalokitus — virheet eivät häiritse käyttäjää
+      });
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [query, normalizedQuery, results.length, isDemoMode]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
