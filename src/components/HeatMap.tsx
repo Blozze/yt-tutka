@@ -401,6 +401,9 @@ export function HeatMap({
   // Treemapissa näytetään VAIN aktiiviset / kohonneet työnantajat (temperature > 10)
   const treemapCompanies = filteredActiveCompanies;
 
+  const treemapHeight =
+    treemapWidth < 700 ? 920 : treemapWidth < 1024 ? 760 : TREEMAP_HEIGHT;
+
   // 2-tasoinen D3-Treemap-hierarkia: root -> toimiala -> yritys
   // HUOM: paddingOuter kutsutaan ENNEN paddingTop:ia, jotta toimialaotsikon 26px tila ei ylikirjoitu!
   const treemapLayout = useMemo(() => {
@@ -447,7 +450,7 @@ export function HeatMap({
 
     const layout = treemap<TreemapCompanyDatum>()
       .tile(treemapSquarify)
-      .size([treemapWidth, TREEMAP_HEIGHT])
+      .size([treemapWidth, treemapHeight])
       .paddingOuter(5)
       .paddingInner(4)
       .paddingTop((node) => (node.depth === 1 ? 26 : 5))
@@ -477,7 +480,7 @@ export function HeatMap({
       }));
 
     return { sectors, leaves };
-  }, [treemapCompanies, timeframe, treemapWidth]);
+  }, [treemapCompanies, timeframe, treemapWidth, treemapHeight]);
 
   // Bento-seinän jako (mobiili + desktopin Kortit-tila): aktiiviset kuumin ensin
   const hotActiveCompanies = useMemo(
@@ -687,7 +690,7 @@ export function HeatMap({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-[11px]">
             {TREEMAP_LEGEND.map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
                 <span
@@ -723,7 +726,7 @@ export function HeatMap({
               <div
                 ref={treemapContainerRef}
                 className="relative w-full select-none"
-                style={{ height: `${TREEMAP_HEIGHT}px` }}
+                style={{ height: `${treemapHeight}px` }}
               >
                 {/* 2. Toimialalohkot: oma 26px otsikkopalkki selkeästi laatikoiden yläpuolella */}
                 {treemapLayout.sectors.map((sector) => (
@@ -764,23 +767,31 @@ export function HeatMap({
                     : getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
-                  const isUltraNarrow = leaf.width < 68;
-                  const isLowHeight = !isUltraNarrow && leaf.height < 64;
+                  const isTinyTile = leaf.width < 52 || leaf.height < 24;
+                  const isLowTile =
+                    !isTinyTile && leaf.height >= 24 && leaf.height < 52;
+                  const isNarrowTallTile =
+                    !isTinyTile &&
+                    !isLowTile &&
+                    leaf.width >= 52 &&
+                    leaf.width < 95 &&
+                    leaf.height >= 52;
                   const canShowStatusPill =
-                    !isUltraNarrow &&
-                    !isLowHeight &&
+                    !isTinyTile &&
+                    !isLowTile &&
+                    !isNarrowTallTile &&
                     leaf.width >= 195 &&
                     leaf.height >= 105;
 
-                  const tileLayoutClass = isUltraNarrow
-                    ? "p-1 flex items-center justify-center text-center"
-                    : isLowHeight
-                      ? "flex flex-row items-center justify-between gap-2 px-2.5 py-1 text-left"
-                      : canShowStatusPill
-                        ? "p-3 flex flex-col justify-between text-left"
-                        : leaf.width >= 115
-                          ? "p-2.5 flex flex-col justify-between text-left"
-                          : "px-2 py-1.5 flex flex-col items-center justify-center text-center gap-0.5";
+                  const tileLayoutClass = isTinyTile
+                    ? "p-0.5 flex items-center justify-center text-center"
+                    : isLowTile
+                      ? "flex flex-row items-center justify-between gap-1.5 px-2 py-0 leading-none text-left"
+                      : isNarrowTallTile
+                        ? "flex flex-col items-center justify-center gap-0.5 px-1 py-1 leading-tight text-center"
+                        : canShowStatusPill
+                          ? "p-3 flex flex-col justify-between text-left"
+                          : "p-2.5 flex flex-col justify-between text-left";
 
                   const tileStyle: TileCssVars = {
                     left: `${leaf.x0}px`,
@@ -811,24 +822,39 @@ export function HeatMap({
                       style={tileStyle}
                       className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${tileLayoutClass}`}
                     >
-                      {isUltraNarrow ? (
+                      {isTinyTile ? (
                         <span
                           style={{ color: palette.tempColor }}
-                          className="font-mono text-xs font-bold leading-none tabular-nums"
+                          className="font-mono text-[11px] font-bold leading-none tabular-nums"
                         >
                           {leaf.temp}°
                         </span>
-                      ) : isLowHeight ? (
+                      ) : isLowTile ? (
                         <>
                           <span
                             style={{ color: palette.nameColor }}
-                            className="min-w-0 truncate text-xs font-medium leading-none"
+                            className="min-w-0 truncate text-[11px] font-medium leading-none"
                           >
                             {leaf.width >= 180 ? leaf.company.name : shortName}
                           </span>
                           <span
                             style={{ color: palette.tempColor }}
-                            className="shrink-0 font-mono text-sm font-bold leading-none tabular-nums"
+                            className="shrink-0 font-mono text-xs font-bold leading-none tabular-nums"
+                          >
+                            {leaf.temp}°
+                          </span>
+                        </>
+                      ) : isNarrowTallTile ? (
+                        <>
+                          <span
+                            style={{ color: palette.nameColor }}
+                            className="max-w-full truncate text-[11px] font-medium leading-tight"
+                          >
+                            {shortName}
+                          </span>
+                          <span
+                            style={{ color: palette.tempColor }}
+                            className="font-mono text-sm font-bold leading-none tabular-nums"
                           >
                             {leaf.temp}°
                           </span>
@@ -875,7 +901,7 @@ export function HeatMap({
                           <span
                             style={{ color: palette.nameColor }}
                             className={`w-full font-semibold leading-tight ${
-                              leaf.width >= 115 && leaf.height >= 84
+                              leaf.width >= 115 && leaf.height >= 72
                                 ? "text-xs sm:text-sm line-clamp-2"
                                 : "text-xs truncate"
                             }`}
@@ -886,16 +912,16 @@ export function HeatMap({
                             <span
                               style={{ color: palette.tempColor }}
                               className={`font-mono font-bold leading-none tabular-nums ${
-                                leaf.width >= 115
+                                leaf.width >= 115 && leaf.height >= 64
                                   ? "text-lg sm:text-xl"
-                                  : "text-sm mx-auto"
+                                  : "text-sm"
                               }`}
                             >
                               {leaf.temp}°
                             </span>
                             {leaf.company.temp_delta_24h !== 0 &&
                               leaf.width >= 135 &&
-                              leaf.height >= 80 && (
+                              leaf.height >= 72 && (
                                 <span className="shrink-0 rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] text-white/80 tabular-nums">
                                   {formatTempChange(leaf.company.temp_delta_24h)}
                                 </span>
@@ -919,7 +945,7 @@ export function HeatMap({
                       top: `${
                         hoveredTile.top > 130
                           ? hoveredTile.top - 114
-                          : Math.min(TREEMAP_HEIGHT - 122, hoveredTile.top + 38)
+                          : Math.min(treemapHeight - 122, hoveredTile.top + 38)
                       }px`,
                     }}
                   >
