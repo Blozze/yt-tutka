@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 
 function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://yt-tutka.fi").replace(
-    /\/+$/,
-    ""
-  );
+  return (
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://yt-tutka.fi"
+  ).replace(/\/+$/, "");
 }
 
 export default function robots(): MetadataRoute.Robots {

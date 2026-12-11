@@ -5,26 +5,27 @@ import { SEED_COMPANIES } from "@/lib/seed-data";
 export const dynamic = "force-dynamic";
 
 function getSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://yt-tutka.fi").replace(
-    /\/+$/,
-    ""
-  );
+  return (
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://yt-tutka.fi"
+  ).replace(/\/+$/, "");
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const now = new Date();
 
-  const staticEntries: MetadataRoute.Sitemap = [
+  const buildStaticEntries = (latestUpdated: Date): MetadataRoute.Sitemap => [
     {
-      url: `${siteUrl}/`,
-      lastModified: now,
+      url: siteUrl,
+      lastModified: latestUpdated,
       changeFrequency: "hourly",
       priority: 1.0,
     },
     {
       url: `${siteUrl}/oikaisu`,
-      lastModified: now,
+      lastModified: latestUpdated,
       changeFrequency: "monthly",
       priority: 0.3,
     },
@@ -33,7 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createServerSupabaseClient();
   if (!supabase) {
     return [
-      ...staticEntries,
+      ...buildStaticEntries(now),
       ...SEED_COMPANIES.map((company) => ({
         url: `${siteUrl}/yritys/${company.slug}`,
         lastModified: now,
@@ -52,7 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     if (error || !data || data.length === 0) {
       return [
-        ...staticEntries,
+        ...buildStaticEntries(now),
         ...SEED_COMPANIES.map((company) => ({
           url: `${siteUrl}/yritys/${company.slug}`,
           lastModified: now,
@@ -62,15 +63,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ];
     }
 
-    const companyEntries: MetadataRoute.Sitemap = data.map((row) => ({
-      url: `${siteUrl}/yritys/${row.slug}`,
-      lastModified: row.updated_at ? new Date(row.updated_at) : now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    }));
+    let latestTimestamp = 0;
+    const companyEntries: MetadataRoute.Sitemap = data.map((row) => {
+      const updatedDate = row.updated_at ? new Date(row.updated_at) : now;
+      const ts = updatedDate.getTime();
+      if (!Number.isNaN(ts) && ts > latestTimestamp) {
+        latestTimestamp = ts;
+      }
+      return {
+        url: `${siteUrl}/yritys/${row.slug}`,
+        lastModified: Number.isNaN(ts) ? now : updatedDate,
+        changeFrequency: "daily",
+        priority: 0.8,
+      };
+    });
 
-    return [...staticEntries, ...companyEntries];
+    const latestUpdated = latestTimestamp > 0 ? new Date(latestTimestamp) : now;
+    return [...buildStaticEntries(latestUpdated), ...companyEntries];
   } catch {
-    return staticEntries;
+    return buildStaticEntries(now);
   }
 }

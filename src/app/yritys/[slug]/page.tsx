@@ -10,6 +10,8 @@ import {
   Tag,
 } from "lucide-react";
 import { getAllCompanies, getCompanyBySlug } from "@/lib/data";
+import { getTempStyle } from "@/lib/temperature";
+import type { SignalEventType } from "@/types/database";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { TempGauge } from "@/components/TempGauge";
@@ -23,6 +25,15 @@ interface CompanyPageProps {
   params: Promise<{ slug: string }>;
 }
 
+const METADATA_EVENT_LABELS: Record<SignalEventType, string> = {
+  layoff_start: "Muutosneuvottelut",
+  layoff_end: "YT päättyneet",
+  furlough: "Lomautus",
+  profit_warning: "Tulosvaroitus",
+  rumor: "Keskusteluhuhu",
+  hiring: "Rekrytointi",
+};
+
 export async function generateMetadata({
   params,
 }: CompanyPageProps): Promise<Metadata> {
@@ -35,9 +46,16 @@ export async function generateMetadata({
     };
   }
 
-  const pageTitle = `${company.name} – Muutosneuvottelut, YT-historia ja lämpömittari | YT-tutka.fi`;
-  const description = `Seuraa työnantajan ${company.name} (Y-tunnus ${company.business_id}) YT-lämpötilaa (${company.current_temp}°), vahvistettuja muutosneuvottelu-uutisia, 12 kk historiaa ja anonyymia työpaikkapulssia.`;
-  const ogDescription = `${company.name}: YT-lämpötila ${company.current_temp}° (${company.status_label}). Katso pörssitiedotteet, uutiset ja 12 kk käyrä.`;
+  const statusText = company.is_yt_concluded
+    ? "YT päättyneet"
+    : company.latest_event_type && company.current_temp >= 30
+      ? METADATA_EVENT_LABELS[company.latest_event_type]
+      : company.status_label ||
+        getTempStyle(company.current_temp, company.is_yt_concluded).shortLabel;
+
+  const pageTitle = `${company.name} – YT-lämpötila ${company.current_temp}° (${statusText}) | YT-tutka.fi`;
+  const description = `${company.name} (${company.industry}, Y-tunnus ${company.business_id}): ajantasainen YT-lämpötila ${company.current_temp}° (${statusText}). Seuraa vahvistettuja muutosneuvottelu-uutisia, pörssitiedotteita, 12 kk historiaa ja anonyymia työpaikkapulssia.`;
+  const ogDescription = `${company.name} · ${company.industry} · YT-lämpötila ${company.current_temp}° (${statusText}). Katso pörssitiedotteet, uutiset ja 12 kk lämpökäyrä YT-tutka.fi:ssä.`;
 
   return {
     title: {
