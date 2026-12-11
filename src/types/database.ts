@@ -24,6 +24,29 @@ export const SIGNAL_EVENT_TYPES = [
 export type SignalEventType = (typeof SIGNAL_EVENT_TYPES)[number];
 
 /**
+ * Johdettu signaalin vaiheluokka (ei vaadi uusia tietokantasarakkeita):
+ * - early_warning: Ennakkosignaali (tulosvaroitus, säästö-/tehostamis-/kannattavuusohjelma, sopeutustarve, lomautusvaroitus)
+ * - active_yt: Käynnissä olevat tai alkavat muutosneuvottelut
+ * - finished_yt: Päättyneet muutosneuvottelut
+ * - neutral: Rekrytointi tai neutraali keskusteluhavainto
+ */
+export type SignalStage =
+  | "early_warning"
+  | "active_yt"
+  | "finished_yt"
+  | "neutral";
+
+/**
+ * Yrityksen 4-portainen tilannevaihe yrityssivun vaiheindikaattorille:
+ * 1. Vakaa -> 2. Ennakkosignaali -> 3. Muutosneuvottelut -> 4. YT päättyneet
+ */
+export type CompanyPhase =
+  | "stable"
+  | "early_warning"
+  | "active_yt"
+  | "finished_yt";
+
+/**
  * community_pulses.sentiment: 1 = Vakaa, 2 = Kireää, 3 = Säästökuuri
  */
 export type PulseSentiment = 1 | 2 | 3;
@@ -59,6 +82,7 @@ export interface CompanyWithMetrics extends Company {
   latest_source_name: string | null;
   latest_event_type: SignalEventType | null;
   is_yt_concluded: boolean;
+  current_phase: CompanyPhase;
   signal_count_30d: number;
   signal_count_6m: number;
   signal_count_12m: number;

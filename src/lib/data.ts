@@ -127,6 +127,7 @@ function enrichCompanyMetrics(
       ? "layoff_end"
       : latestSignal?.event_type ?? null,
     is_yt_concluded: predictive.isConcluded,
+    current_phase: predictive.currentPhase,
     signal_count_30d: signalCount30d,
     signal_count_6m: signalCount6m,
     signal_count_12m: signalCount12m,
@@ -300,6 +301,7 @@ function buildDemoDataset(): {
       latest_source_name: latestOfficialOrNews?.source_name ?? null,
       latest_event_type: latestOfficialOrNews?.event_type ?? null,
       is_yt_concluded: predictive.isConcluded,
+      current_phase: predictive.currentPhase,
       signal_count_30d: rawSignals.filter((s) => s.daysAgo <= 30).length,
       signal_count_6m: rawSignals.filter((s) => s.daysAgo <= 180).length,
       signal_count_12m: rawSignals.filter((s) => s.daysAgo <= 365).length,

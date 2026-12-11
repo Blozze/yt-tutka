@@ -23,12 +23,23 @@ export function buildRssSources(days = 7): FeedSource[] {
   const safeDays = Math.min(90, Math.max(1, Math.round(days)));
 
   return [
-    // Yksi yhdistetty Google News RSS -haku (vähentää 429-rajoituksia merkittävästi, tukee ?days=60)
+    // Google News RSS -haut (900 ms viiveellä toteutettuna ingestissä 429-suojaksi)
     {
       id: "gnews-tyomarkkina",
-      name: "Google News (Työmarkkinat)",
+      name: "Google News (Muutosneuvottelut)",
       url: googleNewsRssUrl(
-        'muutosneuvottelut OR "yt-neuvottelut" OR lomautukset OR irtisanomiset OR säästöohjelma OR kannattavuusohjelma OR tulosvaroitus OR "laskee ohjeistusta"',
+        'muutosneuvottelut OR "yt-neuvottelut" OR lomautukset OR irtisanomiset',
+        safeDays
+      ),
+      sourceType: "news",
+      isGoogleNews: true,
+      enabled: true,
+    },
+    {
+      id: "gnews-ennakkosignaalit",
+      name: "Google News (Ennakkosignaalit)",
+      url: googleNewsRssUrl(
+        'tulosvaroitus OR "negatiivinen tulosvaroitus" OR "laskee ohjeistusta" OR säästöohjelma OR tehostamisohjelma OR kannattavuusohjelma OR sopeutustarve OR lomautusvaroitus',
         safeDays
       ),
       sourceType: "news",
@@ -59,6 +70,20 @@ export function buildRssSources(days = 7): FeedSource[] {
       enabled: true,
     },
     {
+      id: "talouselama",
+      name: "Talouselämä",
+      url: "https://www.talouselama.fi/api/feed/v2/news/rss",
+      sourceType: "news",
+      enabled: true,
+    },
+    {
+      id: "arvopaperi",
+      name: "Arvopaperi",
+      url: "https://www.arvopaperi.fi/api/feed/v2/news/rss",
+      sourceType: "news",
+      enabled: true,
+    },
+    {
       id: "hs-talous",
       name: "Helsingin Sanomat",
       url: "https://www.hs.fi/rss/talous.xml",
@@ -80,11 +105,25 @@ export function buildRssSources(days = 7): FeedSource[] {
       enabled: true,
     },
 
-    // Viralliset lehdistö- ja pörssitiedotteet (Cision Suomi)
+    // Viralliset lehdistö- ja pörssitiedotteet (Cision Suomi, STT Info, Nasdaq Helsinki)
     {
       id: "cision-fi",
       name: "Cision News",
       url: "https://news.cision.com/fi/ListItems?format=rss",
+      sourceType: "official",
+      enabled: true,
+    },
+    {
+      id: "stt-info",
+      name: "STT Info",
+      url: "https://www.sttinfo.fi/rss",
+      sourceType: "official",
+      enabled: true,
+    },
+    {
+      id: "nasdaq-helsinki",
+      name: "Nasdaq Helsinki",
+      url: "https://api.news.eu.nasdaq.com/news/rssOutbound?category=Company%20News&market=Main%20Market%2C%20Helsinki",
       sourceType: "official",
       enabled: true,
     },
@@ -101,16 +140,20 @@ export const LABOR_KEYWORDS: string[] = [
   "yt-neuvottelu",
   "irtisano",
   "lomaut",
+  "lomautusvaroitus",
   "vähentää",
   "vähennyk",
   "henkilöstövähenny",
   "säästöohjelm",
   "säästökuuri",
   "säästötavoit",
+  "kustannussääst",
   "kannattavuusohjelm",
   "tehostamisohjelm",
   "tehosta",
   "sopeut",
+  "sopeutustarve",
+  "sopeuttamistarve",
   "sulkee tehtaan",
   "sulkee toimipist",
   "lakkauttaa",
@@ -120,11 +163,14 @@ export const LABOR_KEYWORDS: string[] = [
   "työpaikkoja",
   "työvoiman vähent",
   "tulosvaroitus",
+  "negatiivinen tulosvaroitus",
   "tulosennuste",
+  "tulosohjeistus",
   "heikentyneet näkym",
   "heikentää näkym",
   "laskee ohjeistus",
   "laski ohjeistus",
+  "ohjeistuksen lasku",
   "ohjeistusta alaspäin",
   "profit warning",
   "organisaatiomuuto",

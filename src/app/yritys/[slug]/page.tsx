@@ -16,7 +16,10 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { TempGauge } from "@/components/TempGauge";
 import { TempHistoryChart } from "@/components/TempHistoryChart";
-import { SignalTabs } from "@/components/SignalTabs";
+import {
+  CompanyPhaseStepper,
+  SignalTimeline,
+} from "@/components/SignalTimeline";
 import { PulseWidget } from "@/components/PulseWidget";
 
 export const dynamic = "force-dynamic";
@@ -178,6 +181,13 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           </div>
         </section>
 
+        {/* 4-portainen YT-tilannevaihe: 1. Vakaa -> 2. Ennakkosignaali -> 3. Muutosneuvottelut -> 4. YT päättyneet */}
+        <CompanyPhaseStepper
+          phase={company.current_phase}
+          temperature={company.current_temp}
+          signalCount={signals.length}
+        />
+
         {/* Lämpömittari + 12 kk historiakäyrä */}
         <section className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-4">
@@ -196,10 +206,10 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           </div>
         </section>
 
-        {/* Signaalivälilehdet + Sivupalkki (Pulssi & Hillitty kumppanikortti) */}
+        {/* Kronologinen Signaaliaikajana + Sivupalkki (Pulssi & Hillitty kumppanikortti) */}
         <section className="grid gap-6 lg:grid-cols-12 items-start">
           <div className="lg:col-span-8">
-            <SignalTabs signals={signals} companyName={company.name} />
+            <SignalTimeline signals={signals} companyName={company.name} />
           </div>
 
           <aside className="lg:col-span-4 space-y-6">
