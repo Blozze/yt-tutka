@@ -106,7 +106,6 @@ const FLAGSHIP_SLUGS = new Set([
   "metsa-group",
 ]);
 
-const TREEMAP_TARGET_COUNT = 30;
 const TREEMAP_HEIGHT = 520;
 
 function getEventTag(eventType: SignalEventType | null): string | null {
@@ -136,13 +135,7 @@ function isActiveCompany(
   company: CompanyWithMetrics,
   timeframe: TimeframeKey
 ): boolean {
-  const temp = getTempForTimeframe(company, timeframe);
-  return (
-    temp > 10 ||
-    company.current_temp > 10 ||
-    company.signal_count_12m > 0 ||
-    company.pulse_count > 0
-  );
+  return getTempForTimeframe(company, timeframe) > 10;
 }
 
 /**
@@ -209,7 +202,7 @@ type TileCssVars = CSSProperties & {
 
 const TREEMAP_LEGEND = [
   {
-    label: "10° vakaa",
+    label: "11–29°",
     backgroundColor: "rgba(6, 95, 70, 0.32)",
     borderColor: "rgba(16, 185, 129, 0.55)",
   },
@@ -330,9 +323,6 @@ export function HeatMap({
     "Kaikki"
   );
   const [timeframe, setTimeframe] = useState<TimeframeKey>("30d");
-  const [densityMode, setDensityMode] = useState<"full30" | "activeOnly">(
-    "full30"
-  );
   const [desktopView, setDesktopView] = useState<"treemap" | "cards">(
     "treemap"
   );
@@ -368,6 +358,11 @@ export function HeatMap({
     [companies]
   );
 
+  const baselineCount = useMemo(
+    () => companies.filter((c) => getTempForTimeframe(c, timeframe) <= 10).length,
+    [companies, timeframe]
+  );
+
   const visibleCompanies = useMemo(
     () =>
       hideConcluded
@@ -376,7 +371,7 @@ export function HeatMap({
     [companies, hideConcluded]
   );
 
-  // Kaikki aktiiviset yritykset (temp > 10 tai signaali/pulssi, huomioiden YT päättyneet -suodatin)
+  // Kaikki aktiiviset / kohonneet yritykset (temperature > 10, huomioiden YT päättyneet -suodatin)
   const allActiveCompanies = useMemo(() => {
     return visibleCompanies
       .filter((c) => isActiveCompany(c, timeframe))
@@ -397,79 +392,14 @@ export function HeatMap({
     return counts;
   }, [allActiveCompanies]);
 
-  // Valitun toimialan aktiiviset yritykset (käytetään Bento-seinässä ja "Vain aktiiviset" -tilassa)
+  // Valitun toimialan aktiiviset / kohonneet yritykset (> 10°) — käytetään sekä Treemapissa että Bento-seinässä
   const filteredActiveCompanies = useMemo(() => {
     if (selectedIndustry === "Kaikki") return allActiveCompanies;
     return allActiveCompanies.filter((c) => c.industry === selectedIndustry);
   }, [allActiveCompanies, selectedIndustry]);
 
-  // Finviz-tiheys Treemappiin: kaikki aktiiviset + täydennys 30 yritykseen suurimmilla 10° suuryrityksillä eri toimialoilta
-  const treemapCompanies = useMemo(() => {
-    if (densityMode === "activeOnly") {
-      return filteredActiveCompanies;
-    }
-
-    const basePool =
-      selectedIndustry === "Kaikki"
-        ? visibleCompanies
-        : visibleCompanies.filter((c) => c.industry === selectedIndustry);
-
-    const active = basePool
-      .filter((c) => isActiveCompany(c, timeframe))
-      .sort(
-        (a, b) =>
-          getTempForTimeframe(b, timeframe) - getTempForTimeframe(a, timeframe)
-      );
-
-    if (active.length >= TREEMAP_TARGET_COUNT) {
-      return active;
-    }
-
-    const activeIds = new Set(active.map((c) => c.id));
-    const stableCandidates = basePool
-      .filter((c) => !activeIds.has(c.id))
-      .sort((a, b) => {
-        const scoreDiff = employeeBandScore(b) - employeeBandScore(a);
-        if (scoreDiff !== 0) return scoreDiff;
-        return a.name.localeCompare(b.name, "fi");
-      });
-
-    const needed = TREEMAP_TARGET_COUNT - active.length;
-    if (selectedIndustry !== "Kaikki") {
-      return [...active, ...stableCandidates.slice(0, needed)];
-    }
-
-    // Kun "Kaikki" toimialat valittuna, poimi 10°-suuryrityksiä tasapuolisesti eri toimialoilta
-    const queuesByIndustry = new Map<Industry, CompanyWithMetrics[]>();
-    for (const c of stableCandidates) {
-      const q = queuesByIndustry.get(c.industry) ?? [];
-      q.push(c);
-      queuesByIndustry.set(c.industry, q);
-    }
-
-    const filler: CompanyWithMetrics[] = [];
-    const industryOrder = Array.from(queuesByIndustry.keys());
-    let progress = true;
-    while (filler.length < needed && progress) {
-      progress = false;
-      for (const ind of industryOrder) {
-        if (filler.length >= needed) break;
-        const q = queuesByIndustry.get(ind);
-        if (q && q.length > 0) {
-          filler.push(q.shift()!);
-          progress = true;
-        }
-      }
-    }
-
-    return [...active, ...filler];
-  }, [
-    visibleCompanies,
-    filteredActiveCompanies,
-    selectedIndustry,
-    timeframe,
-    densityMode,
-  ]);
+  // Treemapissa näytetään VAIN aktiiviset / kohonneet työnantajat (temperature > 10)
+  const treemapCompanies = filteredActiveCompanies;
 
   // 2-tasoinen D3-Treemap-hierarkia: root -> toimiala -> yritys
   // HUOM: paddingOuter kutsutaan ENNEN paddingTop:ia, jotta toimialaotsikon 26px tila ei ylikirjoitu!
@@ -480,14 +410,23 @@ export function HeatMap({
 
     const byIndustry = new Map<string, CompanyWithMetrics[]>();
     for (const company of treemapCompanies) {
+      if (getTempForTimeframe(company, timeframe) <= 10) continue;
       const list = byIndustry.get(company.industry) ?? [];
       list.push(company);
       byIndustry.set(company.industry, list);
     }
 
+    const nonEmptyIndustries = Array.from(byIndustry.entries()).filter(
+      ([, list]) => list.length > 0
+    );
+
+    if (nonEmptyIndustries.length === 0) {
+      return { sectors: [], leaves: [] };
+    }
+
     const rootDatum: TreemapCompanyDatum = {
       name: "root",
-      children: Array.from(byIndustry.entries()).map(([industry, list]) => ({
+      children: nonEmptyIndustries.map(([industry, list]) => ({
         name: industry,
         children: list.map((company) => {
           const temp = getTempForTimeframe(company, timeframe);
@@ -572,13 +511,6 @@ export function HeatMap({
     });
   }, [visibleCompanies, selectedIndustry, timeframe]);
 
-  const full30Count = Math.min(
-    TREEMAP_TARGET_COUNT,
-    selectedIndustry === "Kaikki"
-      ? visibleCompanies.length
-      : visibleCompanies.filter((c) => c.industry === selectedIndustry).length
-  );
-
   return (
     <section id="lampokartta" className="scroll-mt-20">
       {/* Otsikko + valitsimet */}
@@ -646,32 +578,6 @@ export function HeatMap({
               />
             </span>
           </button>
-
-          {/* Tiheysvalitsin: Kaikki lämpökartassa (30) vs. Vain aktiiviset (X) */}
-          <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
-            <button
-              type="button"
-              onClick={() => setDensityMode("full30")}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                densityMode === "full30"
-                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
-                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
-              }`}
-            >
-              Kaikki lämpökartassa ({full30Count})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDensityMode("activeOnly")}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                densityMode === "activeOnly"
-                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
-                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
-              }`}
-            >
-              Vain aktiiviset ({filteredActiveCompanies.length})
-            </button>
-          </div>
 
           {/* Desktopin näkymävalitsin: Lämpökartta | Kortit */}
           <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
@@ -769,14 +675,10 @@ export function HeatMap({
           <div className="flex flex-wrap items-center gap-2">
             <span>
               Kartassa{" "}
-              <strong className="font-mono text-[#F8FAFC]">
+              <strong className="font-mono text-[#F97316]">
                 {treemapCompanies.length}
               </strong>{" "}
-              työnantajaa (joista{" "}
-              <strong className="font-mono text-[#F97316]">
-                {filteredActiveCompanies.length}
-              </strong>{" "}
-              aktiivista)
+              aktiivista työnantajaa (yli 10°)
             </span>
             {hideConcluded && (
               <span className="inline-flex items-center rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7DD3FC]">
@@ -809,12 +711,12 @@ export function HeatMap({
             {treemapCompanies.length === 0 ? (
               <div className="px-6 py-16 text-center space-y-2">
                 <p className="text-sm font-medium text-[#F8FAFC]">
-                  Toimialalla &ldquo;{selectedIndustry}&rdquo; ei ole aktiivisia
-                  YT-signaaleja.
+                  Toimialalla &ldquo;{selectedIndustry}&rdquo; ei ole kohonneita
+                  (yli 10°) YT-signaaleja.
                 </p>
                 <p className="text-xs text-[#94A3B8]">
-                  Vaihda valitsimeksi &ldquo;Kaikki lämpökartassa&rdquo; nähdäksesi
-                  myös vakaat (10°) suuryritykset.
+                  Avaa kaikkien työnantajien lista alta nähdäksesi vakaalla
+                  perustasolla (10°) olevat yritykset.
                 </p>
               </div>
             ) : (
@@ -848,11 +750,10 @@ export function HeatMap({
                   </div>
                 ))}
 
-                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (CSS-muuttujat --tile-bg / --tile-bg-hover) */}
+                {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (pikselimittoihin mukautuva asettelu) */}
                 {treemapLayout.leaves.map((leaf) => {
                   const isSelected = activeCompanyId === leaf.company.id;
                   const isConcluded = leaf.company.is_yt_concluded;
-                  const isStable = leaf.temp <= 10 && !isConcluded;
                   const palette = getTreemapTilePalette(
                     leaf.temp,
                     isSelected,
@@ -863,11 +764,23 @@ export function HeatMap({
                     : getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
-                  const isLargeActive =
-                    !isStable && leaf.width >= 145 && leaf.height >= 92;
-                  const isMedium =
-                    !isLargeActive && leaf.width >= 88 && leaf.height >= 56;
-                  const isTiny = leaf.width < 72 || leaf.height < 42;
+                  const isUltraNarrow = leaf.width < 68;
+                  const isLowHeight = !isUltraNarrow && leaf.height < 64;
+                  const canShowStatusPill =
+                    !isUltraNarrow &&
+                    !isLowHeight &&
+                    leaf.width >= 195 &&
+                    leaf.height >= 105;
+
+                  const tileLayoutClass = isUltraNarrow
+                    ? "p-1 flex items-center justify-center text-center"
+                    : isLowHeight
+                      ? "flex flex-row items-center justify-between gap-2 px-2.5 py-1 text-left"
+                      : canShowStatusPill
+                        ? "p-3 flex flex-col justify-between text-left"
+                        : leaf.width >= 115
+                          ? "p-2.5 flex flex-col justify-between text-left"
+                          : "px-2 py-1.5 flex flex-col items-center justify-center text-center gap-0.5";
 
                   const tileStyle: TileCssVars = {
                     left: `${leaf.x0}px`,
@@ -884,6 +797,7 @@ export function HeatMap({
                     <button
                       key={leaf.company.id}
                       type="button"
+                      title={`${leaf.company.name} · ${leaf.temp}°`}
                       onClick={() => onSelectCompany(leaf.company, timeframe)}
                       onMouseEnter={() =>
                         setHoveredTile({
@@ -895,13 +809,31 @@ export function HeatMap({
                       }
                       onMouseLeave={() => setHoveredTile(null)}
                       style={tileStyle}
-                      className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${
-                        isLargeActive
-                          ? "p-3 flex flex-col justify-between"
-                          : "px-1.5 py-1 flex flex-col items-center justify-center text-center"
-                      }`}
+                      className={`absolute rounded-md border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] transition-colors duration-150 overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#38BDF8] ${tileLayoutClass}`}
                     >
-                      {isLargeActive ? (
+                      {isUltraNarrow ? (
+                        <span
+                          style={{ color: palette.tempColor }}
+                          className="font-mono text-xs font-bold leading-none tabular-nums"
+                        >
+                          {leaf.temp}°
+                        </span>
+                      ) : isLowHeight ? (
+                        <>
+                          <span
+                            style={{ color: palette.nameColor }}
+                            className="min-w-0 truncate text-xs font-medium leading-none"
+                          >
+                            {leaf.width >= 180 ? leaf.company.name : shortName}
+                          </span>
+                          <span
+                            style={{ color: palette.tempColor }}
+                            className="shrink-0 font-mono text-sm font-bold leading-none tabular-nums"
+                          >
+                            {leaf.temp}°
+                          </span>
+                        </>
+                      ) : canShowStatusPill ? (
                         <>
                           <div className="flex items-start justify-between gap-2 w-full min-w-0">
                             <span
@@ -910,12 +842,11 @@ export function HeatMap({
                             >
                               {leaf.company.name}
                             </span>
-                            {leaf.company.temp_delta_24h !== 0 &&
-                              leaf.width >= 165 && (
-                                <span className="shrink-0 rounded bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white/85 tabular-nums">
-                                  {formatTempChange(leaf.company.temp_delta_24h)}
-                                </span>
-                              )}
+                            {leaf.company.temp_delta_24h !== 0 && (
+                              <span className="shrink-0 rounded bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white/85 tabular-nums">
+                                {formatTempChange(leaf.company.temp_delta_24h)}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex items-end justify-between gap-2 w-full min-w-0">
@@ -925,66 +856,51 @@ export function HeatMap({
                             >
                               {leaf.temp}°
                             </span>
-                            {eventTag && leaf.width >= 170 && (
+                            {eventTag && (
                               <span
                                 style={{
                                   backgroundColor: palette.tagBackgroundColor,
                                   borderColor: palette.tagBorderColor,
                                   color: palette.tagColor,
                                 }}
-                                className="truncate rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                                className="shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium"
                               >
                                 {eventTag}
                               </span>
                             )}
                           </div>
                         </>
-                      ) : isMedium ? (
-                        <>
-                          <span
-                            style={{ color: palette.nameColor }}
-                            className={`w-full truncate font-semibold leading-tight ${
-                              isStable ? "text-[11.5px]" : "text-xs"
-                            }`}
-                          >
-                            {shortName}
-                          </span>
-                          <div className="mt-0.5 flex items-center justify-center gap-1.5">
-                            <span
-                              style={{ color: palette.tempColor }}
-                              className={`font-mono font-bold leading-tight tabular-nums ${
-                                isStable ? "text-xs" : "text-base"
-                              }`}
-                            >
-                              {leaf.temp}°
-                            </span>
-                            {!isStable &&
-                              leaf.company.temp_delta_24h !== 0 &&
-                              leaf.width >= 115 && (
-                                <span className="font-mono text-[10px] text-white/70 tabular-nums">
-                                  {formatTempChange(leaf.company.temp_delta_24h)}
-                                </span>
-                              )}
-                          </div>
-                        </>
                       ) : (
                         <>
                           <span
                             style={{ color: palette.nameColor }}
-                            className={`w-full truncate font-medium leading-tight ${
-                              isTiny ? "text-[10px]" : "text-[11px]"
+                            className={`w-full font-semibold leading-tight ${
+                              leaf.width >= 115 && leaf.height >= 84
+                                ? "text-xs sm:text-sm line-clamp-2"
+                                : "text-xs truncate"
                             }`}
                           >
-                            {shortName}
+                            {leaf.width >= 150 ? leaf.company.name : shortName}
                           </span>
-                          <span
-                            style={{ color: palette.tempColor }}
-                            className={`font-mono font-bold leading-tight tabular-nums ${
-                              isTiny ? "text-[10px]" : "text-[11px]"
-                            }`}
-                          >
-                            {leaf.temp}°
-                          </span>
+                          <div className="flex items-end justify-between gap-1.5 w-full min-w-0">
+                            <span
+                              style={{ color: palette.tempColor }}
+                              className={`font-mono font-bold leading-none tabular-nums ${
+                                leaf.width >= 115
+                                  ? "text-lg sm:text-xl"
+                                  : "text-sm mx-auto"
+                              }`}
+                            >
+                              {leaf.temp}°
+                            </span>
+                            {leaf.company.temp_delta_24h !== 0 &&
+                              leaf.width >= 135 &&
+                              leaf.height >= 80 && (
+                                <span className="shrink-0 rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] text-white/80 tabular-nums">
+                                  {formatTempChange(leaf.company.temp_delta_24h)}
+                                </span>
+                              )}
+                          </div>
                         </>
                       )}
                     </button>
@@ -1227,7 +1143,7 @@ export function HeatMap({
           <span className="text-[11px] text-[#94A3B8]">
             Vakaalla perustasolla (10°):{" "}
             <strong className="font-mono text-[#10B981]">
-              {Math.max(0, companies.length - allActiveCompanies.length)}
+              {baselineCount}
             </strong>{" "}
             työnantajaa
           </span>
