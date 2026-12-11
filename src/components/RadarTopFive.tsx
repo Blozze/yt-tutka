@@ -26,8 +26,10 @@ interface RadarTopFiveProps {
 const VIEWBOX_SIZE = 440;
 const CENTER = 220;
 const OUTER_RADIUS = 200;
-// 5 kiinteää 72° sektoria pysty- ja vaaka-akseleita välttäen
-const SECTOR_ANGLES_DEG = [-54, 18, 102, 168, 234];
+const MIN_RADAR_RADIUS = Math.round(OUTER_RADIUS * 0.32); // >= 28 % tutkan säteestä (64 px)
+const MAX_RADAR_RADIUS = 146;
+// 5 kiinteää 72° sektoria alkaen suoraan ylhäältä (-90°), jolloin ylin kohde on yksin keskellä ylhäällä
+const SECTOR_ANGLES_DEG = [-90, -18, 54, 126, 198];
 const AUTO_CYCLE_MS = 6000;
 
 const SHORT_EVENT_LABELS: Record<SignalEventType, string> = {
@@ -49,6 +51,9 @@ const EXPLICIT_SHORT_NAMES: Record<string, string> = {
   "Lassila & Tikanoja": "L&T",
 };
 
+const STRIP_PREFIX_REGEX =
+  /^(Keskinäinen\s+Työeläkevakuutusyhtiö|Keskinäinen\s+Eläkevakuutusyhtiö|Keskinäinen\s+Henkivakuutusyhtiö|Keskinäinen\s+Vakuutusyhtiö|Keskinäinen\s+Kiinteistöosakeyhtiö)\s+/i;
+
 const STRIP_SUFFIX_REGEX =
   /\s+(Oyj|Oy|Abp|Ab|Ky|Finland|Suomi|Group|Ryhmä|International|Services|Solutions|Partners|Palvelut|Europe|Corporation|Plc|Ltd)$/i;
 
@@ -58,7 +63,7 @@ export function getShortName(name: string): string {
     return EXPLICIT_SHORT_NAMES[trimmed];
   }
 
-  let cleaned = trimmed;
+  let cleaned = trimmed.replace(STRIP_PREFIX_REGEX, "").trim();
   for (let i = 0; i < 4; i++) {
     const next = cleaned.replace(STRIP_SUFFIX_REGEX, "").trim();
     if (!next || next === cleaned) break;
@@ -90,10 +95,14 @@ function getFilledBadgeFill(temp: number, isConcluded = false): string {
   return "#059669";
 }
 
-function tempToRadarRadius(temp: number): number {
+function tempToRadarRadius(temp: number, rank: number): number {
   const clamped = Math.max(20, Math.min(100, temp));
-  // Kuumin (100°) lähempänä ydintä (r = 72), viilein ulompana (r = 148) — pysyy täysin 440x440 sisällä
-  return Math.round(148 - ((clamped - 20) / 80) * 76);
+  // Kuumin (100°) vähintään ~32 % säteestä keskustasta + porrastus sijoituksen mukaan (rank * 8 px)
+  const baseRadius = 136 - ((clamped - 20) / 80) * (136 - MIN_RADAR_RADIUS);
+  return Math.max(
+    MIN_RADAR_RADIUS,
+    Math.min(MAX_RADAR_RADIUS, Math.round(baseRadius + rank * 8))
+  );
 }
 
 function formatRelativeFinnishTime(iso: string): string {
@@ -329,8 +338,8 @@ export function RadarTopFive({
             </div>
           </div>
 
-          {/* KESKIOSA: SUURI TUTKA-SVG (viewBox 440x440, r = 200) */}
-          <div className="relative w-full max-w-[500px] mx-auto my-2 aspect-square">
+          {/* KESKIOSA: RESPONSIIVINEN TUTKA (w-full max-w-[400px] aspect-square) */}
+          <div className="relative w-full max-w-[400px] mx-auto my-2 aspect-square">
             <svg
               viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}
               className="w-full h-full select-none block"
@@ -456,11 +465,11 @@ export function RadarTopFive({
                 strokeWidth="1"
               />
 
-              {/* Hillityt asteikkotekstit pystyakselin yläosassa */}
+              {/* Hillityt asteikkotekstit pystyakselin alaosassa (vapaa vyöhyke 90°) */}
               <g opacity="0.4" className="pointer-events-none">
                 <text
                   x={CENTER + 5}
-                  y={CENTER - 150 + 11}
+                  y={CENTER + 150 - 4}
                   fill="#94A3B8"
                   fontSize="10"
                   fontFamily="monospace"
@@ -469,7 +478,7 @@ export function RadarTopFive({
                 </text>
                 <text
                   x={CENTER + 5}
-                  y={CENTER - 108 + 11}
+                  y={CENTER + 108 - 4}
                   fill="#94A3B8"
                   fontSize="10"
                   fontFamily="monospace"
@@ -478,7 +487,7 @@ export function RadarTopFive({
                 </text>
                 <text
                   x={CENTER + 5}
-                  y={CENTER - 66 + 11}
+                  y={CENTER + 66 - 4}
                   fill="#94A3B8"
                   fontSize="10"
                   fontFamily="monospace"
@@ -487,7 +496,7 @@ export function RadarTopFive({
                 </text>
               </g>
 
-              {/* 5 suurta, näyttävää yrityspistettä */}
+              {/* 5 yrityspistettä (SVG-hehku, sonar-ping ja target lock) */}
               {radarTargets.map((company, index) => {
                 const style = getTempStyle(
                   company.current_temp,
@@ -496,41 +505,17 @@ export function RadarTopFive({
                 const angleDeg =
                   SECTOR_ANGLES_DEG[index % SECTOR_ANGLES_DEG.length];
                 const angleRad = (angleDeg * Math.PI) / 180;
-                const dist = tempToRadarRadius(company.current_temp);
+                const dist = tempToRadarRadius(company.current_temp, index);
 
                 const cx = +(CENTER + Math.cos(angleRad) * dist).toFixed(1);
                 const cy = +(CENTER + Math.sin(angleRad) * dist).toFixed(1);
                 const isLocked = lockedCompany?.id === company.id;
 
-                // Ytimen pisteen säde lämpötilan mukaan: 10 / 12 / 15
-                const dotR = getTargetDotRadius(company.current_temp);
+                // Ytimen pisteen säde lämpötilan mukaan: 10 / 12 / 14
+                const dotR = Math.min(14, getTargetDotRadius(company.current_temp));
                 const haloR = dotR + 8;
-                const lockR = dotR + 12;
+                const lockR = dotR + 11;
                 const bracketArm = 7;
-
-                const shortLabel = getShortName(company.name);
-                const labelBoxW = 144;
-                const labelBoxH = 26;
-                const labelBoxX = Math.round(
-                  Math.max(
-                    4 - cx,
-                    Math.min(VIEWBOX_SIZE - 4 - labelBoxW - cx, -labelBoxW / 2)
-                  )
-                );
-
-                const placeLabelBelow = angleDeg > 40 && angleDeg < 150;
-                const namePillY = placeLabelBelow
-                  ? dotR + 14
-                  : -(dotR + 14 + labelBoxH);
-                const badgeW = 46;
-                const badgeH = 22;
-                const badgeY = placeLabelBelow
-                  ? namePillY + labelBoxH + 3
-                  : dotR + 10;
-                const badgeFill = getFilledBadgeFill(
-                  company.current_temp,
-                  company.is_yt_concluded
-                );
 
                 return (
                   <g
@@ -572,7 +557,7 @@ export function RadarTopFive({
                       <animate
                         attributeName="r"
                         from={String(dotR)}
-                        to={String(dotR + (isLocked ? 28 : 16))}
+                        to={String(dotR + (isLocked ? 26 : 16))}
                         dur={isLocked ? "2.1s" : `${2.7 + index * 0.25}s`}
                         repeatCount="indefinite"
                       />
@@ -585,7 +570,7 @@ export function RadarTopFive({
                       />
                     </circle>
 
-                    {/* Valitun kohteen näkyvä tähtäinkehys (target lock, r + 12) */}
+                    {/* Valitun kohteen näkyvä tähtäinkehys (target lock) */}
                     {isLocked && (
                       <g className="pointer-events-none">
                         <circle
@@ -608,7 +593,7 @@ export function RadarTopFive({
                       </g>
                     )}
 
-                    {/* Ytimen piste (r = 10 / 12 / 15) */}
+                    {/* Ytimen piste */}
                     <circle
                       cx="0"
                       cy="0"
@@ -626,56 +611,87 @@ export function RadarTopFive({
                       fillOpacity="0.35"
                       className="pointer-events-none"
                     />
-
-                    {/* Yrityksen nimikyltti: max-w-[140px] truncate + täysi nimi title-attribuutissa */}
-                    <foreignObject
-                      x={labelBoxX}
-                      y={namePillY}
-                      width={labelBoxW}
-                      height={labelBoxH}
-                    >
-                      <div className="flex h-full w-full items-center justify-center">
-                        <span
-                          title={company.name}
-                          className={`inline-block max-w-[140px] truncate rounded-md border bg-[#0B1120]/90 px-2 py-0.5 text-center font-bold leading-tight text-[#F8FAFC] ${
-                            isLocked
-                              ? "border-[#334155] text-[13px]"
-                              : "border-[#1E293B] text-[12px]"
-                          }`}
-                        >
-                          {shortLabel}
-                        </span>
-                      </div>
-                    </foreignObject>
-
-                    {/* Täytetty lämpötilabadge (13px bold) */}
-                    <g className="pointer-events-none">
-                      <rect
-                        x={-badgeW / 2}
-                        y={badgeY}
-                        width={badgeW}
-                        height={badgeH}
-                        rx="6"
-                        fill={badgeFill}
-                        stroke="#0B1120"
-                        strokeWidth="1.5"
-                      />
-                      <text
-                        x="0"
-                        y={badgeY + 15.5}
-                        textAnchor="middle"
-                        fill="#FFFFFF"
-                        fontSize="13"
-                        fontFamily="monospace"
-                        fontWeight="700"
-                      >
-                        {company.current_temp}°
-                      </text>
-                    </g>
                   </g>
                 );
               })}
             </svg>
+
+            {/* Kompakti HTML-pillerikerros (yhdistetty `Nimi · 93°`, max-w-[115px] truncate, z-20 lukitulle) */}
+            <div className="pointer-events-none absolute inset-0">
+              {radarTargets.map((company, index) => {
+                const angleDeg =
+                  SECTOR_ANGLES_DEG[index % SECTOR_ANGLES_DEG.length];
+                const angleRad = (angleDeg * Math.PI) / 180;
+                const dist = tempToRadarRadius(company.current_temp, index);
+                const cx = CENTER + Math.cos(angleRad) * dist;
+                const cy = CENTER + Math.sin(angleRad) * dist;
+                const dotR = Math.min(14, getTargetDotRadius(company.current_temp));
+                const isLocked = lockedCompany?.id === company.id;
+                const shortLabel = getShortName(company.name);
+                const badgeFill = getFilledBadgeFill(
+                  company.current_temp,
+                  company.is_yt_concluded
+                );
+
+                // Sijoita pilleri säteen suuntaan ulospäin: ylin kohde (-90°) ylös, muut pisteen alapuolelle ja hieman ulospäin
+                const isTopTarget = angleDeg === -90;
+                const radialNudgeX = isTopTarget
+                  ? 0
+                  : Math.cos(angleRad) > 0
+                    ? angleDeg === 54
+                      ? 22
+                      : 10
+                    : angleDeg === 126
+                      ? -22
+                      : -10;
+
+                const pillX = Math.max(
+                  78,
+                  Math.min(VIEWBOX_SIZE - 78, cx + radialNudgeX)
+                );
+                const pillY = isTopTarget
+                  ? Math.max(18, cy - dotR - 20)
+                  : Math.min(VIEWBOX_SIZE - 18, cy + dotR + 20);
+
+                return (
+                  <button
+                    key={company.id}
+                    type="button"
+                    title={`${company.name} (${company.current_temp}°)`}
+                    onClick={() => {
+                      setLockedIndex(index);
+                      onSelectCompany(company);
+                    }}
+                    onMouseEnter={() => setLockedIndex(index)}
+                    style={{
+                      left: `${((pillX / VIEWBOX_SIZE) * 100).toFixed(2)}%`,
+                      top: `${((pillY / VIEWBOX_SIZE) * 100).toFixed(2)}%`,
+                    }}
+                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full border bg-[#0B1120]/95 pl-2.5 pr-1.5 py-0.5 shadow-lg shadow-black/60 transition-all duration-300 cursor-pointer whitespace-nowrap ${
+                      isLocked
+                        ? "z-20 border-[#F59E0B]/70 ring-1 ring-[#F59E0B]/40 scale-[1.04]"
+                        : "z-10 border-[#334155]/90 hover:z-20 hover:border-[#475569]"
+                    }`}
+                  >
+                    <span
+                      title={company.name}
+                      className="max-w-[115px] truncate text-[11px] sm:text-xs font-semibold text-[#F8FAFC] leading-tight"
+                    >
+                      {shortLabel}
+                    </span>
+                    <span className="text-[#475569] text-[10px]" aria-hidden="true">
+                      ·
+                    </span>
+                    <span
+                      style={{ backgroundColor: badgeFill }}
+                      className="inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold leading-none text-white tabular-nums"
+                    >
+                      {company.current_temp}°
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* ALAREUNAN 2 HUD-NURKKAA: Vasen alakulma + Oikea alakulma */}
