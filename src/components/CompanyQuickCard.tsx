@@ -85,7 +85,7 @@ export function CompanyQuickCard({
 
             {(() => {
               const temp = resolveDisplayTemp(company, timeframe);
-              const style = getTempStyle(temp);
+              const style = getTempStyle(temp, company.is_yt_concluded);
               const delta = company.temp_delta_24h;
               const tfLabel =
                 timeframe === "6m"

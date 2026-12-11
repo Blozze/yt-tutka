@@ -9,6 +9,10 @@ import {
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { recalculateCompanyTemp } from "@/lib/supabase/rpc";
 import {
+  calibrateSignalSeverity,
+  resolveEffectiveEventType,
+} from "@/lib/scoring";
+import {
   INDUSTRIES,
   SIGNAL_EVENT_TYPES,
   type Industry,
@@ -606,7 +610,19 @@ async function analyzeBatchWithGemini(
     "3. Jos uutinen on yleinen makrouutinen, ulkomainen yritys ilman Suomen yksikköä tai ei koske henkilöstömuutoksia, aseta `is_relevant = false`, `matched_slug = null`, `unmatched_company_name = null`.",
     "4. Aseta `confidence` välille 0.0–1.0.",
     "5. Valitse `event_type` TÄSMÄLLEEN yhdestä arvoista: 'layoff_start', 'layoff_end', 'furlough', 'profit_warning', 'rumor', 'hiring'.",
-    "6. Aseta `severity` kokonaislukuna välille -20..100 (-20..-10 = hiring, 10..25 = rumor, 25..95 = furlough/profit_warning/layoff_start/layoff_end).",
+    "   - 'layoff_start': uudet tai käynnissä olevat muutosneuvottelut, neuvottelukutsu tai käynnistyvät irtisanomiset.",
+    "   - 'layoff_end': muutosneuvottelut ovat JO PÄÄTTYNEET (neuvottelutulos julkaistu, YT:t ohi).",
+    "   - 'profit_warning': ENNAKOIVA signaali — tulosvaroitus, säästöohjelma, kannattavuusohjelma, tehostamisohjelma, ohjeistuksen lasku tai heikentyneet näkymät.",
+    "   - 'furlough': lomautukset tai lomautusuhka.",
+    "   - 'rumor': epävirallinen työmarkkinahuhu.",
+    "   - 'hiring': kasvu- tai merkittävä rekrytointi-ilmoitus.",
+    "6. Aseta `severity` kokonaislukuna välille -20..100 seuraavan ennakoivan asteikon mukaan:",
+    "   - 'layoff_start': 75..95 (aktiiviset muutosneuvottelut / neuvottelukutsu -> 80–100° vyöhyke).",
+    "   - 'profit_warning': 65..85 (säästöohjelma, kannattavuusohjelma, heikentyneet näkymät: 65..78; vakava tulosvaroitus: 80..85).",
+    "   - 'furlough': 45..70 (lomautukset).",
+    "   - 'layoff_end': 20..35 (päättyneet neuvottelut -> rauhallinen jälkitila, EI yli 35!).",
+    "   - 'rumor': 10..25.",
+    "   - 'hiring': -20..-10.",
     "7. Kirjoita `ai_summary` neutraaliin journalistiseen tyyliin suomeksi (1–2 virkettä, mainitse arvioitu henkilöstövaikutus jos tiedossa).",
     "",
     "SEURATTAVAT YRITYKSET (JSON):",
@@ -1110,13 +1126,24 @@ async function runIngest(request: Request) {
 
     processedStatusByUrl.set(candidate.source_url, "inserted");
 
-    const eventType: SignalEventType = VALID_EVENT_TYPE_SET.has(item.event_type)
+    const rawEventType: SignalEventType = VALID_EVENT_TYPE_SET.has(
+      item.event_type
+    )
       ? item.event_type
       : "profit_warning";
 
-    const clampedSeverity = Math.max(
-      -20,
-      Math.min(100, Math.round(Number(item.severity) || 40))
+    const aiSummary =
+      item.ai_summary?.trim() || candidate.snippet || candidate.title;
+
+    const eventType = resolveEffectiveEventType(
+      rawEventType,
+      `${candidate.title} ${aiSummary}`
+    );
+
+    const clampedSeverity = calibrateSignalSeverity(
+      eventType,
+      Number(item.severity) || 40,
+      `${candidate.title} ${aiSummary}`
     );
 
     matchedDrafts.push({
@@ -1125,7 +1152,7 @@ async function runIngest(request: Request) {
       eventType,
       severity: clampedSeverity,
       confidence: Number(Math.max(0, Math.min(1, item.confidence)).toFixed(2)),
-      aiSummary: item.ai_summary?.trim() || candidate.snippet || candidate.title,
+      aiSummary,
     });
   }
 

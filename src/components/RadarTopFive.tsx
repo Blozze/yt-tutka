@@ -68,13 +68,22 @@ export function getShortName(name: string): string {
   return cleaned || trimmed;
 }
 
+function isConcludedCompany(company: CompanyWithMetrics): boolean {
+  return (
+    company.is_yt_concluded ||
+    company.latest_event_type === "layoff_end" ||
+    /päättyneet|päättynyt/i.test(company.status_label)
+  );
+}
+
 function getTargetDotRadius(temp: number): number {
   if (temp >= 80) return 15;
   if (temp >= 60) return 12;
   return 10;
 }
 
-function getFilledBadgeFill(temp: number): string {
+function getFilledBadgeFill(temp: number, isConcluded = false): string {
+  if (isConcluded) return "#475569";
   if (temp >= 80) return "#DC2626";
   if (temp >= 60) return "#EA580C";
   if (temp >= 30) return "#D97706";
@@ -127,11 +136,15 @@ export function RadarTopFive({
   }, [lastUpdatedIso, companies]);
 
   const telemetry = useMemo(() => {
-    const activeCompanies = companies.filter(
+    // Ennustetutka: jätä `YT päättyneet` pois hälytys- ja kuumimman toimialan laskureista
+    const forecastPool = companies.filter((c) => !isConcludedCompany(c));
+    const activeCompanies = forecastPool.filter(
       (c) => c.current_temp > 10 || c.signal_count_12m > 0 || c.pulse_count > 0
     );
-    const criticalCount = companies.filter((c) => c.current_temp >= 80).length;
-    const highCount = companies.filter((c) => c.current_temp >= 60).length;
+    const criticalCount = forecastPool.filter(
+      (c) => c.current_temp >= 80
+    ).length;
+    const highCount = forecastPool.filter((c) => c.current_temp >= 60).length;
 
     const industryStats = new Map<
       Industry,
@@ -177,11 +190,25 @@ export function RadarTopFive({
   }, [companies]);
 
   const radarTargets = useMemo(() => {
-    const pool =
+    const industryPool =
       radarMode === "all"
         ? companies
         : companies.filter((c) => c.industry === radarMode);
-    return pool.slice(0, 5);
+
+    // Suodata `YT päättyneet` kokonaan pois RADAR & TOP 5 PIKALISTA -ennustelistalta
+    const forecastPool = industryPool
+      .filter((c) => !isConcludedCompany(c))
+      .sort((a, b) => {
+        if (b.current_temp !== a.current_temp) {
+          return b.current_temp - a.current_temp;
+        }
+        if (b.signal_count_30d !== a.signal_count_30d) {
+          return b.signal_count_30d - a.signal_count_30d;
+        }
+        return a.name.localeCompare(b.name, "fi");
+      });
+
+    return forecastPool.slice(0, 5);
   }, [companies, radarMode]);
 
   const safeLockedIndex =
@@ -462,7 +489,10 @@ export function RadarTopFive({
 
               {/* 5 suurta, näyttävää yrityspistettä */}
               {radarTargets.map((company, index) => {
-                const style = getTempStyle(company.current_temp);
+                const style = getTempStyle(
+                  company.current_temp,
+                  company.is_yt_concluded
+                );
                 const angleDeg =
                   SECTOR_ANGLES_DEG[index % SECTOR_ANGLES_DEG.length];
                 const angleRad = (angleDeg * Math.PI) / 180;
@@ -479,24 +509,28 @@ export function RadarTopFive({
                 const bracketArm = 7;
 
                 const shortLabel = getShortName(company.name);
-                const nameFontSize = isLocked ? 16 : 15;
-                // Arvioi taustapillerin leveys, jotta nimi erottuu terävästi renkaiden päältä
-                const namePillW = Math.max(
-                  66,
-                  Math.round(shortLabel.length * (nameFontSize * 0.62) + 16)
+                const labelBoxW = 144;
+                const labelBoxH = 26;
+                const labelBoxX = Math.round(
+                  Math.max(
+                    4 - cx,
+                    Math.min(VIEWBOX_SIZE - 4 - labelBoxW - cx, -labelBoxW / 2)
+                  )
                 );
-                const namePillH = 22;
 
                 const placeLabelBelow = angleDeg > 40 && angleDeg < 150;
                 const namePillY = placeLabelBelow
                   ? dotR + 14
-                  : -(dotR + 14 + namePillH);
+                  : -(dotR + 14 + labelBoxH);
                 const badgeW = 46;
                 const badgeH = 22;
                 const badgeY = placeLabelBelow
-                  ? namePillY + namePillH + 4
+                  ? namePillY + labelBoxH + 3
                   : dotR + 10;
-                const badgeFill = getFilledBadgeFill(company.current_temp);
+                const badgeFill = getFilledBadgeFill(
+                  company.current_temp,
+                  company.is_yt_concluded
+                );
 
                 return (
                   <g
@@ -513,6 +547,9 @@ export function RadarTopFive({
                         "transform 550ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
+                    <title>
+                      {company.name} ({company.current_temp}°)
+                    </title>
                     {/* Pehmeä hehkukehä (r + 8) jokaisen pisteen ympärillä */}
                     <circle
                       cx="0"
@@ -590,31 +627,29 @@ export function RadarTopFive({
                       className="pointer-events-none"
                     />
 
-                    {/* Yrityksen nimi: 15–16px bold valkoinen tummalla taustapillerillä */}
-                    <g className="pointer-events-none">
-                      <rect
-                        x={-namePillW / 2}
-                        y={namePillY}
-                        width={namePillW}
-                        height={namePillH}
-                        rx="6"
-                        fill="#0B1120"
-                        fillOpacity="0.88"
-                        stroke={isLocked ? "#334155" : "#1E293B"}
-                        strokeWidth="1"
-                      />
-                      <text
-                        x="0"
-                        y={namePillY + 15.5}
-                        textAnchor="middle"
-                        fill="#F8FAFC"
-                        fontSize={nameFontSize}
-                        fontWeight="700"
-                      >
-                        {shortLabel}
-                      </text>
+                    {/* Yrityksen nimikyltti: max-w-[140px] truncate + täysi nimi title-attribuutissa */}
+                    <foreignObject
+                      x={labelBoxX}
+                      y={namePillY}
+                      width={labelBoxW}
+                      height={labelBoxH}
+                    >
+                      <div className="flex h-full w-full items-center justify-center">
+                        <span
+                          title={company.name}
+                          className={`inline-block max-w-[140px] truncate rounded-md border bg-[#0B1120]/90 px-2 py-0.5 text-center font-bold leading-tight text-[#F8FAFC] ${
+                            isLocked
+                              ? "border-[#334155] text-[13px]"
+                              : "border-[#1E293B] text-[12px]"
+                          }`}
+                        >
+                          {shortLabel}
+                        </span>
+                      </div>
+                    </foreignObject>
 
-                      {/* Täytetty lämpötilabadge (13px bold) */}
+                    {/* Täytetty lämpötilabadge (13px bold) */}
+                    <g className="pointer-events-none">
                       <rect
                         x={-badgeW / 2}
                         y={badgeY}
@@ -737,16 +772,24 @@ export function RadarTopFive({
                   className="space-y-3"
                 >
                   {(() => {
-                    const style = getTempStyle(lockedCompany.current_temp);
-                    const eventTag = lockedCompany.latest_event_type
-                      ? SHORT_EVENT_LABELS[lockedCompany.latest_event_type]
-                      : null;
+                    const style = getTempStyle(
+                      lockedCompany.current_temp,
+                      lockedCompany.is_yt_concluded
+                    );
+                    const eventTag = lockedCompany.is_yt_concluded
+                      ? "YT päättyneet"
+                      : lockedCompany.latest_event_type
+                        ? SHORT_EVENT_LABELS[lockedCompany.latest_event_type]
+                        : null;
 
                     return (
                       <>
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <h3 className="font-semibold text-lg text-[#F8FAFC] leading-tight truncate">
+                            <h3
+                              title={lockedCompany.name}
+                              className="font-semibold text-lg text-[#F8FAFC] leading-tight truncate"
+                            >
                               {lockedCompany.name}
                             </h3>
                             <p className="mt-0.5 text-xs text-[#94A3B8] truncate">
@@ -819,7 +862,10 @@ export function RadarTopFive({
 
             <div className="space-y-1.5 my-auto">
               {radarTargets.map((company, index) => {
-                const style = getTempStyle(company.current_temp);
+                const style = getTempStyle(
+                  company.current_temp,
+                  company.is_yt_concluded
+                );
                 const isLocked = lockedCompany?.id === company.id;
 
                 return (
@@ -849,7 +895,10 @@ export function RadarTopFive({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs sm:text-sm font-medium text-[#F8FAFC]">
+                        <span
+                          title={company.name}
+                          className="truncate text-xs sm:text-sm font-medium text-[#F8FAFC]"
+                        >
                           {getShortName(company.name)}
                         </span>
                         <span

@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Eye,
+  EyeOff,
   Filter,
   Flame,
   LayoutGrid,
@@ -164,12 +166,17 @@ function employeeBandScore(company: CompanyWithMetrics): number {
 /**
  * Epälineaarinen pinta-alapaino lämpötilan mukaan:
  * - 10° (vakaa taustakonteksti): 14
+ * - YT päättyneet (enintään 45°): rauhallinen maltillinen koko (24..42)
  * - 35°: ~40
- * - 70°: ~95
- * - 90°+: ~130+
+ * - 70° (ennakoiva / koholla): ~95
+ * - 90°+ (aktiivinen neuvottelu): ~130+
  */
-function computeTreemapWeight(temp: number): number {
+function computeTreemapWeight(temp: number, isConcluded = false): number {
   const clamped = Math.max(0, Math.min(100, temp));
+  if (isConcluded) {
+    const capped = Math.min(45, clamped);
+    return Math.round(24 + (capped / 45) * 18); // 24..42
+  }
   if (clamped <= 10) return 14;
   if (clamped < 30) {
     return Math.round(18 + ((clamped - 11) / 18) * 14); // 18..32
@@ -207,6 +214,11 @@ const TREEMAP_LEGEND = [
     borderColor: "rgba(16, 185, 129, 0.55)",
   },
   {
+    label: "YT päättyneet",
+    backgroundColor: "rgba(71, 85, 105, 0.30)",
+    borderColor: "rgba(148, 163, 184, 0.55)",
+  },
+  {
     label: "30–59°",
     backgroundColor: "rgba(180, 83, 9, 0.32)",
     borderColor: "rgba(245, 158, 11, 0.6)",
@@ -230,8 +242,24 @@ const TREEMAP_LEGEND = [
  */
 function getTreemapTilePalette(
   temp: number,
-  isSelected = false
+  isSelected = false,
+  isConcluded = false
 ): TreemapTilePalette {
+  if (isConcluded) {
+    return {
+      tileBg: "rgba(71, 85, 105, 0.30)",
+      tileBgHover: "rgba(71, 85, 105, 0.44)",
+      borderColor: isSelected ? "#F8FAFC" : "rgba(148, 163, 184, 0.55)",
+      boxShadow: isSelected
+        ? "0 0 0 1px rgba(203, 213, 225, 0.85)"
+        : undefined,
+      nameColor: "#E2E8F0",
+      tempColor: "#CBD5E1",
+      tagBackgroundColor: "rgba(30, 41, 59, 0.85)",
+      tagBorderColor: "rgba(148, 163, 184, 0.45)",
+      tagColor: "#CBD5E1",
+    };
+  }
   if (temp >= 80) {
     return {
       tileBg: "rgba(220, 38, 38, 0.24)",
@@ -308,6 +336,7 @@ export function HeatMap({
   const [desktopView, setDesktopView] = useState<"treemap" | "cards">(
     "treemap"
   );
+  const [hideConcluded, setHideConcluded] = useState(false);
   const [showAllList, setShowAllList] = useState(false);
   const [hoveredTile, setHoveredTile] = useState<HoveredTileState | null>(null);
   const [treemapWidth, setTreemapWidth] = useState(1100);
@@ -334,9 +363,22 @@ export function HeatMap({
     };
   }, [desktopView]);
 
-  // Kaikki aktiiviset yritykset (temp > 10 tai signaali/pulssi)
+  const concludedCount = useMemo(
+    () => companies.filter((c) => c.is_yt_concluded).length,
+    [companies]
+  );
+
+  const visibleCompanies = useMemo(
+    () =>
+      hideConcluded
+        ? companies.filter((c) => !c.is_yt_concluded)
+        : companies,
+    [companies, hideConcluded]
+  );
+
+  // Kaikki aktiiviset yritykset (temp > 10 tai signaali/pulssi, huomioiden YT päättyneet -suodatin)
   const allActiveCompanies = useMemo(() => {
-    return companies
+    return visibleCompanies
       .filter((c) => isActiveCompany(c, timeframe))
       .sort((a, b) => {
         const diff =
@@ -344,7 +386,7 @@ export function HeatMap({
         if (diff !== 0) return diff;
         return b.signal_count_12m - a.signal_count_12m;
       });
-  }, [companies, timeframe]);
+  }, [visibleCompanies, timeframe]);
 
   // Toimialakohtaiset aktiivimäärät suodattimia varten
   const activeCountByIndustry = useMemo(() => {
@@ -369,8 +411,8 @@ export function HeatMap({
 
     const basePool =
       selectedIndustry === "Kaikki"
-        ? companies
-        : companies.filter((c) => c.industry === selectedIndustry);
+        ? visibleCompanies
+        : visibleCompanies.filter((c) => c.industry === selectedIndustry);
 
     const active = basePool
       .filter((c) => isActiveCompany(c, timeframe))
@@ -422,7 +464,7 @@ export function HeatMap({
 
     return [...active, ...filler];
   }, [
-    companies,
+    visibleCompanies,
     filteredActiveCompanies,
     selectedIndustry,
     timeframe,
@@ -449,7 +491,7 @@ export function HeatMap({
         name: industry,
         children: list.map((company) => {
           const temp = getTempForTimeframe(company, timeframe);
-          const weight = computeTreemapWeight(temp);
+          const weight = computeTreemapWeight(temp, company.is_yt_concluded);
           return {
             name: company.name,
             company,
@@ -502,14 +544,14 @@ export function HeatMap({
   const hotActiveCompanies = useMemo(
     () =>
       filteredActiveCompanies.filter(
-        (c) => getTempForTimeframe(c, timeframe) >= 60
+        (c) => !c.is_yt_concluded && getTempForTimeframe(c, timeframe) >= 60
       ),
     [filteredActiveCompanies, timeframe]
   );
   const moderateActiveCompanies = useMemo(
     () =>
       filteredActiveCompanies.filter(
-        (c) => getTempForTimeframe(c, timeframe) < 60
+        (c) => c.is_yt_concluded || getTempForTimeframe(c, timeframe) < 60
       ),
     [filteredActiveCompanies, timeframe]
   );
@@ -518,8 +560,8 @@ export function HeatMap({
   const allFilteredList = useMemo(() => {
     const base =
       selectedIndustry === "Kaikki"
-        ? companies
-        : companies.filter((c) => c.industry === selectedIndustry);
+        ? visibleCompanies
+        : visibleCompanies.filter((c) => c.industry === selectedIndustry);
     return [...base].sort((a, b) => {
       const diff =
         getTempForTimeframe(b, timeframe) - getTempForTimeframe(a, timeframe);
@@ -528,13 +570,13 @@ export function HeatMap({
       if (empDiff !== 0) return empDiff;
       return a.name.localeCompare(b.name, "fi");
     });
-  }, [companies, selectedIndustry, timeframe]);
+  }, [visibleCompanies, selectedIndustry, timeframe]);
 
   const full30Count = Math.min(
     TREEMAP_TARGET_COUNT,
     selectedIndustry === "Kaikki"
-      ? companies.length
-      : companies.filter((c) => c.industry === selectedIndustry).length
+      ? visibleCompanies.length
+      : visibleCompanies.filter((c) => c.industry === selectedIndustry).length
   );
 
   return (
@@ -561,6 +603,50 @@ export function HeatMap({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
+          {/* Pikavalinta: Piilota YT päättyneet (pelkkä ennustekartta) */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideConcluded}
+            onClick={() => setHideConcluded((v) => !v)}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+              hideConcluded
+                ? "border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#F8FAFC]"
+                : "border-[#1E293B] bg-[#151E32] text-[#CBD5E1] hover:border-[#334155] hover:text-[#F8FAFC]"
+            }`}
+            title="Piilota jo päättyneet muutosneuvottelut ja näytä pelkkä ennustekartta"
+          >
+            {hideConcluded ? (
+              <EyeOff className="h-3.5 w-3.5 text-[#38BDF8]" />
+            ) : (
+              <Eye className="h-3.5 w-3.5 text-[#94A3B8]" />
+            )}
+            <span>Piilota YT päättyneet</span>
+            {concludedCount > 0 && (
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                  hideConcluded
+                    ? "bg-[#38BDF8]/20 text-[#7DD3FC]"
+                    : "bg-[#0B1120] text-[#94A3B8]"
+                }`}
+              >
+                {concludedCount}
+              </span>
+            )}
+            <span
+              aria-hidden="true"
+              className={`ml-0.5 inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
+                hideConcluded ? "bg-[#38BDF8]" : "bg-[#334155]"
+              }`}
+            >
+              <span
+                className={`h-3 w-3 rounded-full bg-[#F8FAFC] transition-transform ${
+                  hideConcluded ? "translate-x-3" : "translate-x-0"
+                }`}
+              />
+            </span>
+          </button>
+
           {/* Tiheysvalitsin: Kaikki lämpökartassa (30) vs. Vain aktiiviset (X) */}
           <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
             <button
@@ -680,19 +766,26 @@ export function HeatMap({
       <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] overflow-hidden">
         {/* Ylä-tilannepalkki + värilegenda */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0B1120]/60 px-4 py-2.5 text-xs text-[#94A3B8]">
-          <span>
-            Kartassa{" "}
-            <strong className="font-mono text-[#F8FAFC]">
-              {treemapCompanies.length}
-            </strong>{" "}
-            työnantajaa (joista{" "}
-            <strong className="font-mono text-[#F97316]">
-              {filteredActiveCompanies.length}
-            </strong>{" "}
-            aktiivista)
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              Kartassa{" "}
+              <strong className="font-mono text-[#F8FAFC]">
+                {treemapCompanies.length}
+              </strong>{" "}
+              työnantajaa (joista{" "}
+              <strong className="font-mono text-[#F97316]">
+                {filteredActiveCompanies.length}
+              </strong>{" "}
+              aktiivista)
+            </span>
+            {hideConcluded && (
+              <span className="inline-flex items-center rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7DD3FC]">
+                Ennustekartta · YT päättyneet piilotettu
+              </span>
+            )}
+          </div>
 
-          <div className="flex items-center gap-3 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             {TREEMAP_LEGEND.map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
                 <span
@@ -758,9 +851,16 @@ export function HeatMap({
                 {/* 3. Yrityslaatikot HTML/Tailwind <button>-elementteinä (CSS-muuttujat --tile-bg / --tile-bg-hover) */}
                 {treemapLayout.leaves.map((leaf) => {
                   const isSelected = activeCompanyId === leaf.company.id;
-                  const isStable = leaf.temp <= 10;
-                  const palette = getTreemapTilePalette(leaf.temp, isSelected);
-                  const eventTag = getEventTag(leaf.company.latest_event_type);
+                  const isConcluded = leaf.company.is_yt_concluded;
+                  const isStable = leaf.temp <= 10 && !isConcluded;
+                  const palette = getTreemapTilePalette(
+                    leaf.temp,
+                    isSelected,
+                    isConcluded
+                  );
+                  const eventTag = isConcluded
+                    ? "YT päättyneet"
+                    : getEventTag(leaf.company.latest_event_type);
                   const shortName = getShortName(leaf.company.name);
 
                   const isLargeActive =
@@ -914,7 +1014,10 @@ export function HeatMap({
                       <span
                         className="shrink-0 font-mono text-xs font-bold tabular-nums"
                         style={{
-                          color: getTempStyle(hoveredTile.temp).hex,
+                          color: getTempStyle(
+                            hoveredTile.temp,
+                            hoveredTile.company.is_yt_concluded
+                          ).hex,
                         }}
                       >
                         {hoveredTile.temp}°
@@ -970,12 +1073,16 @@ export function HeatMap({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {hotActiveCompanies.map((company) => {
                       const temp = getTempForTimeframe(company, timeframe);
-                      const style = getTempStyle(temp);
+                      const isConcluded = company.is_yt_concluded;
+                      const style = getTempStyle(temp, isConcluded);
                       const palette = getTreemapTilePalette(
                         temp,
-                        activeCompanyId === company.id
+                        activeCompanyId === company.id,
+                        isConcluded
                       );
-                      const eventTag = getEventTag(company.latest_event_type);
+                      const eventTag = isConcluded
+                        ? "YT päättyneet"
+                        : getEventTag(company.latest_event_type);
                       const delta = company.temp_delta_24h;
                       const cardStyle: TileCssVars = {
                         "--tile-bg": palette.tileBg,
@@ -1064,12 +1171,16 @@ export function HeatMap({
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
                     {moderateActiveCompanies.map((company) => {
                       const temp = getTempForTimeframe(company, timeframe);
-                      const style = getTempStyle(temp);
+                      const isConcluded = company.is_yt_concluded;
+                      const style = getTempStyle(temp, isConcluded);
                       const palette = getTreemapTilePalette(
                         temp,
-                        activeCompanyId === company.id
+                        activeCompanyId === company.id,
+                        isConcluded
                       );
-                      const eventTag = getEventTag(company.latest_event_type);
+                      const eventTag = isConcluded
+                        ? "YT päättyneet"
+                        : getEventTag(company.latest_event_type);
                       const cardStyle: TileCssVars = {
                         "--tile-bg": palette.tileBg,
                         "--tile-bg-hover": palette.tileBgHover,
@@ -1146,7 +1257,7 @@ export function HeatMap({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {allFilteredList.map((company) => {
                 const temp = getTempForTimeframe(company, timeframe);
-                const style = getTempStyle(temp);
+                const style = getTempStyle(temp, company.is_yt_concluded);
                 return (
                   <button
                     key={company.id}

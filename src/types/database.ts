@@ -58,6 +58,7 @@ export interface CompanyWithMetrics extends Company {
   latest_source_url: string | null;
   latest_source_name: string | null;
   latest_event_type: SignalEventType | null;
+  is_yt_concluded: boolean;
   signal_count_30d: number;
   signal_count_6m: number;
   signal_count_12m: number;

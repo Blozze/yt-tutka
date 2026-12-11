@@ -167,6 +167,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
               temperature={company.current_temp}
               tempChange24h={company.temp_delta_24h}
               statusLabel={company.status_label}
+              isConcluded={company.is_yt_concluded}
             />
           </div>
           <div className="lg:col-span-8">

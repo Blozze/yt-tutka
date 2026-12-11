@@ -8,15 +8,17 @@ interface TempGaugeProps {
   temperature: number;
   tempChange24h: number;
   statusLabel: string;
+  isConcluded?: boolean;
 }
 
 export function TempGauge({
   temperature,
   tempChange24h,
   statusLabel,
+  isConcluded = false,
 }: TempGaugeProps) {
   const clamped = Math.max(0, Math.min(100, Math.round(temperature)));
-  const style = getTempStyle(clamped);
+  const style = getTempStyle(clamped, isConcluded);
 
   // Puoliympyrämittarin geometria (180 astetta)
   const radius = 84;

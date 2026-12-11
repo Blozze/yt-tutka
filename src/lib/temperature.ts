@@ -10,8 +10,21 @@ export interface TempStyle {
 
 /**
  * Palauttaa lämpötilavärit ja statustekstit (0-29° Vihreä, 30-59° Keltainen, 60-79° Oranssi, 80-100° Punainen)
+ * sekä erillisen viileän siniharmaan tyylin päättyneille muutosneuvotteluille (`YT päättyneet`).
  */
-export function getTempStyle(temp: number): TempStyle {
+export function getTempStyle(temp: number, isConcluded = false): TempStyle {
+  if (isConcluded) {
+    return {
+      hex: "#94A3B8",
+      bgClass: "bg-slate-500/20",
+      textClass: "text-slate-300",
+      borderClass: "border-slate-400/50",
+      glowRgba: "rgba(148, 163, 184, 0.28)",
+      label: "YT päättyneet — neuvottelut saatu päätökseen",
+      shortLabel: "YT päättyneet",
+    };
+  }
+
   const clamped = Math.max(0, Math.min(100, Math.round(temp)));
 
   if (clamped >= 80) {

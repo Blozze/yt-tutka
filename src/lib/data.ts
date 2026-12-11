@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { SEED_COMPANIES, SEED_SIGNALS } from "@/lib/seed-data";
 import { getTempStyle } from "@/lib/temperature";
+import { applyPredictiveTempRules } from "@/lib/scoring";
 import type {
   Company,
   CompanyWithMetrics,
@@ -25,6 +26,7 @@ function enrichCompanyMetrics(
     | "source_type"
     | "source_name"
     | "source_url"
+    | "title"
     | "event_type"
     | "severity"
     | "ai_summary"
@@ -59,7 +61,20 @@ function enrichCompanyMetrics(
       (s) => s.source_type === "official" || s.source_type === "news"
     ) ?? sortedSignals[0];
 
-  // Laske aikavälilämpötilat temperature_snapshots-taulusta (fallback current_temp + signaalihistoria)
+  // Sovella ennakoivan YT-tutkan säännöt (YT päättyneet <= 45°, ennakoivat 65–85°, 80–100° aktiivisille/vakaville)
+  const predictive = applyPredictiveTempRules(
+    company.current_temp,
+    sortedSignals,
+    now,
+    company.status_label
+  );
+  const effectiveTemp = predictive.isConcluded
+    ? Math.min(predictive.temp, 45)
+    : predictive.temp;
+  const effectiveStatusLabel =
+    predictive.statusLabelOverride ?? getTempStyle(effectiveTemp).shortLabel;
+
+  // Laske aikavälilämpötilat temperature_snapshots-taulusta (fallback effectiveTemp + signaalihistoria)
   const snapshotPeak = (sinceMs: number): number | null => {
     const inWindow = companySnapshots.filter(
       (snap) => new Date(snap.snapshot_date).getTime() >= sinceMs
@@ -71,26 +86,36 @@ function enrichCompanyMetrics(
     return Math.round(maxSnap * 0.65 + avgSnap * 0.35);
   };
 
-  const temp30d = company.current_temp;
+  const temp30d = effectiveTemp;
   const snap6m = snapshotPeak(d180);
   const snap12m = snapshotPeak(d365);
 
-  const temp6m =
+  const rawTemp6m =
     snap6m !== null
-      ? Math.max(company.current_temp, snap6m)
+      ? Math.max(effectiveTemp, snap6m)
       : signalCount6m > signalCount30d
-        ? Math.min(100, Math.round(company.current_temp * 1.05))
-        : company.current_temp;
+        ? Math.min(100, Math.round(effectiveTemp * 1.05))
+        : effectiveTemp;
 
-  const temp12m =
+  const rawTemp12m =
     snap12m !== null
-      ? Math.max(temp6m, snap12m)
+      ? Math.max(rawTemp6m, snap12m)
       : signalCount12m > signalCount6m
-        ? Math.min(100, Math.round(temp6m * 1.05))
-        : temp6m;
+        ? Math.min(100, Math.round(rawTemp6m * 1.05))
+        : rawTemp6m;
+
+  // Päättyneiden neuvottelujen lämpötila pysyy rauhallisella alueella (<= 45°) myös aikavälinäkymissä
+  const temp6m = predictive.isConcluded
+    ? Math.min(45, Math.max(effectiveTemp, Math.min(45, rawTemp6m)))
+    : rawTemp6m;
+  const temp12m = predictive.isConcluded
+    ? Math.min(45, Math.max(temp6m, Math.min(45, rawTemp12m)))
+    : rawTemp12m;
 
   return {
     ...company,
+    current_temp: effectiveTemp,
+    status_label: effectiveStatusLabel,
     aliases: Array.isArray(company.aliases) ? company.aliases : [],
     temp_30d: temp30d,
     temp_6m: temp6m,
@@ -98,7 +123,10 @@ function enrichCompanyMetrics(
     latest_summary: latestSignal?.ai_summary ?? null,
     latest_source_url: latestSignal?.source_url ?? null,
     latest_source_name: latestSignal?.source_name ?? null,
-    latest_event_type: latestSignal?.event_type ?? null,
+    latest_event_type: predictive.isConcluded
+      ? "layoff_end"
+      : latestSignal?.event_type ?? null,
+    is_yt_concluded: predictive.isConcluded,
     signal_count_30d: signalCount30d,
     signal_count_6m: signalCount6m,
     signal_count_12m: signalCount12m,
@@ -191,10 +219,22 @@ function buildDemoDataset(): {
         ? Math.min(100, Math.round(10 + 88 * (1 - Math.exp(-score12m / 115))))
         : Math.max(6, baseline - 2);
 
-    const currentTemp =
+    const rawCurrentTemp =
       rawSignals.length > 0
         ? Math.min(100, Math.max(temp30d, Math.round(temp6m * 0.85)))
         : baseline;
+
+    const predictive = applyPredictiveTempRules(rawCurrentTemp, signals, now);
+    const currentTemp = predictive.temp;
+    const effectiveTemp30d = predictive.isConcluded
+      ? currentTemp
+      : Math.max(temp30d, currentTemp);
+    const effectiveTemp6m = predictive.isConcluded
+      ? Math.min(45, Math.max(currentTemp, temp6m))
+      : Math.max(temp6m, currentTemp);
+    const effectiveTemp12m = predictive.isConcluded
+      ? Math.min(45, Math.max(effectiveTemp6m, temp12m))
+      : Math.max(temp12m, effectiveTemp6m);
 
     const prevTemp =
       rawSignals.length > 0
@@ -249,15 +289,17 @@ function buildDemoDataset(): {
       employee_count_band: seed.employee_count_band,
       current_temp: currentTemp,
       temp_delta_24h: tempDelta24h,
-      status_label: getTempStyle(currentTemp).shortLabel,
+      status_label:
+        predictive.statusLabelOverride ?? getTempStyle(currentTemp).shortLabel,
       updated_at: new Date(now).toISOString(),
-      temp_30d: temp30d,
-      temp_6m: temp6m,
-      temp_12m: temp12m,
+      temp_30d: effectiveTemp30d,
+      temp_6m: effectiveTemp6m,
+      temp_12m: effectiveTemp12m,
       latest_summary: latestOfficialOrNews?.ai_summary ?? null,
       latest_source_url: latestOfficialOrNews?.source_url ?? null,
       latest_source_name: latestOfficialOrNews?.source_name ?? null,
       latest_event_type: latestOfficialOrNews?.event_type ?? null,
+      is_yt_concluded: predictive.isConcluded,
       signal_count_30d: rawSignals.filter((s) => s.daysAgo <= 30).length,
       signal_count_6m: rawSignals.filter((s) => s.daysAgo <= 180).length,
       signal_count_12m: rawSignals.filter((s) => s.daysAgo <= 365).length,
@@ -294,7 +336,7 @@ export async function getAllCompanies(): Promise<{
       supabase
         .from("signals")
         .select(
-          "company_id, source_type, source_name, source_url, event_type, severity, ai_summary, published_at"
+          "company_id, source_type, source_name, source_url, title, event_type, severity, ai_summary, published_at"
         )
         .gte("published_at", since12mIso)
         .order("published_at", { ascending: false }),
@@ -342,6 +384,7 @@ export async function getAllCompanies(): Promise<{
         | "source_type"
         | "source_name"
         | "source_url"
+        | "title"
         | "event_type"
         | "severity"
         | "ai_summary"
@@ -356,6 +399,7 @@ export async function getAllCompanies(): Promise<{
           | "source_type"
           | "source_name"
           | "source_url"
+          | "title"
           | "event_type"
           | "severity"
           | "ai_summary"
@@ -383,14 +427,21 @@ export async function getAllCompanies(): Promise<{
       }
     }
 
-    const enriched = (companiesRes.data as Company[]).map((c) =>
-      enrichCompanyMetrics(
-        c,
-        signalsByCompany.get(c.id) ?? [],
-        snapshotsByCompany.get(c.id) ?? [],
-        pulseCountByCompany.get(c.id) ?? 0
+    const enriched = (companiesRes.data as Company[])
+      .map((c) =>
+        enrichCompanyMetrics(
+          c,
+          signalsByCompany.get(c.id) ?? [],
+          snapshotsByCompany.get(c.id) ?? [],
+          pulseCountByCompany.get(c.id) ?? 0
+        )
       )
-    );
+      .sort((a, b) => {
+        if (b.current_temp !== a.current_temp) {
+          return b.current_temp - a.current_temp;
+        }
+        return a.name.localeCompare(b.name, "fi");
+      });
 
     return { companies: enriched, isDemoMode: false };
   } catch {
@@ -568,8 +619,8 @@ export async function getCompanyBySlug(slug: string): Promise<{
           snapshot_date: d.toISOString().slice(0, 10),
           temp:
             monthsAgo === 0
-              ? rawCompany.current_temp
-              : Math.max(10, Math.round(rawCompany.current_temp * 0.7)),
+              ? enrichedCompany.current_temp
+              : Math.max(10, Math.round(enrichedCompany.current_temp * 0.7)),
         };
       });
     }
