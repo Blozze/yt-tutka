@@ -1,5 +1,7 @@
 export interface TempStyle {
   hex: string;
+  darkHex: string;
+  cssColor: string;
   bgClass: string;
   textClass: string;
   borderClass: string;
@@ -9,17 +11,23 @@ export interface TempStyle {
 }
 
 /**
- * Palauttaa lämpötilavärit ja statustekstit (0-29° Vihreä, 30-59° Keltainen, 60-79° Oranssi, 80-100° Punainen)
- * sekä erillisen viileän siniharmaan tyylin päättyneille muutosneuvotteluille (`YT päättyneet`).
+ * Palauttaa lämpötilavärit ja statustekstit (vaalea Päivä-oletus + alkuperäinen tumma Yö-tila):
+ * - 0–39° Vakaa (vihreä)
+ * - 40–59° Tarkkailussa (meripihka)
+ * - 60–79° Koholla (oranssi)
+ * - 80–100° Kriittinen (punainen)
+ * sekä erillinen siniharmaa tyyli päättyneille muutosneuvotteluille (`YT päättyneet`).
  */
 export function getTempStyle(temp: number, isConcluded = false): TempStyle {
   if (isConcluded) {
     return {
-      hex: "#94A3B8",
-      bgClass: "bg-slate-500/20",
-      textClass: "text-slate-300",
-      borderClass: "border-slate-400/50",
-      glowRgba: "rgba(148, 163, 184, 0.28)",
+      hex: "#64748B",
+      darkHex: "#64748B",
+      cssColor: "var(--temp-concluded)",
+      bgClass: "bg-[#F1F5F9] dark:bg-slate-500/20",
+      textClass: "text-[#475569] dark:text-slate-300",
+      borderClass: "border-[#CBD5E1] dark:border-slate-400/50",
+      glowRgba: "rgba(100, 116, 139, 0.25)",
       label: "YT päättyneet — neuvottelut saatu päätökseen",
       shortLabel: "YT päättyneet",
     };
@@ -29,46 +37,54 @@ export function getTempStyle(temp: number, isConcluded = false): TempStyle {
 
   if (clamped >= 80) {
     return {
-      hex: "#EF4444",
-      bgClass: "bg-[#EF4444]/15",
-      textClass: "text-[#EF4444]",
-      borderClass: "border-[#EF4444]/40",
-      glowRgba: "rgba(239, 68, 68, 0.35)",
-      label: "Kriittinen — aktiivisia muutosneuvotteluita",
+      hex: "#B91C1C",
+      darkHex: "#EF4444",
+      cssColor: "var(--temp-red)",
+      bgClass: "bg-[#FEF2F2] dark:bg-[#EF4444]/15",
+      textClass: "text-[#991B1B] dark:text-[#EF4444]",
+      borderClass: "border-[#FECACA] dark:border-[#EF4444]/40",
+      glowRgba: "rgba(239, 68, 68, 0.28)",
+      label: "Kriittinen — YT-uhka tai neuvottelut käynnissä",
       shortLabel: "Kriittinen",
     };
   }
 
   if (clamped >= 60) {
     return {
-      hex: "#F97316",
-      bgClass: "bg-[#F97316]/15",
-      textClass: "text-[#F97316]",
-      borderClass: "border-[#F97316]/40",
-      glowRgba: "rgba(249, 115, 22, 0.32)",
-      label: "Koholla — selkeitä sopeutussignaaleja",
+      hex: "#C2410C",
+      darkHex: "#F97316",
+      cssColor: "var(--temp-orange)",
+      bgClass: "bg-[#FFF7ED] dark:bg-[#F97316]/15",
+      textClass: "text-[#9A3412] dark:text-[#F97316]",
+      borderClass: "border-[#FED7AA] dark:border-[#F97316]/40",
+      glowRgba: "rgba(249, 115, 22, 0.26)",
+      label: "Koholla — ennakkosignaaleja havaittu",
       shortLabel: "Koholla",
     };
   }
 
-  if (clamped >= 30) {
+  if (clamped >= 40) {
     return {
-      hex: "#F59E0B",
-      bgClass: "bg-[#F59E0B]/15",
-      textClass: "text-[#F59E0B]",
-      borderClass: "border-[#F59E0B]/40",
-      glowRgba: "rgba(245, 158, 11, 0.28)",
+      hex: "#A16207",
+      darkHex: "#F59E0B",
+      cssColor: "var(--temp-yellow)",
+      bgClass: "bg-[#FFFBEB] dark:bg-[#F59E0B]/15",
+      textClass: "text-[#92400E] dark:text-[#F59E0B]",
+      borderClass: "border-[#FDE68A] dark:border-[#F59E0B]/40",
+      glowRgba: "rgba(245, 158, 11, 0.24)",
       label: "Tarkkailussa — yksittäisiä säästöpaineita",
       shortLabel: "Tarkkailussa",
     };
   }
 
   return {
-    hex: "#10B981",
-    bgClass: "bg-[#10B981]/15",
-    textClass: "text-[#10B981]",
-    borderClass: "border-[#10B981]/40",
-    glowRgba: "rgba(16, 185, 129, 0.25)",
+    hex: "#15803D",
+    darkHex: "#10B981",
+    cssColor: "var(--temp-green)",
+    bgClass: "bg-[#ECFDF5] dark:bg-[#10B981]/15",
+    textClass: "text-[#065F46] dark:text-[#10B981]",
+    borderClass: "border-[#A7F3D0] dark:border-[#10B981]/40",
+    glowRgba: "rgba(16, 185, 129, 0.22)",
     label: "Vakaa — ei tuoreita YT-signaaleja",
     shortLabel: "Vakaa",
   };

@@ -45,11 +45,11 @@ const PHASE_STEPS: Array<{
     stepNum: 1,
     label: "Vakaa",
     shortDesc: "Ei havaittuja ennakko- tai YT-signaaleja seurantajaksolla.",
-    accentHex: "#10B981",
-    activeBorderClass: "border-[#10B981]/60",
-    activeBgClass: "bg-[#10B981]/12",
-    activeTextClass: "text-[#10B981]",
-    dotBgClass: "bg-[#10B981]",
+    accentHex: "#059669",
+    activeBorderClass: "border-emerald-300 dark:border-[#10B981]/60",
+    activeBgClass: "bg-emerald-50 dark:bg-[#10B981]/15",
+    activeTextClass: "text-emerald-800 dark:text-[#10B981]",
+    dotBgClass: "bg-[#059669] dark:bg-[#10B981]",
   },
   {
     key: "early_warning",
@@ -57,11 +57,11 @@ const PHASE_STEPS: Array<{
     label: "Ennakkosignaali",
     shortDesc:
       "Havaittu ennakoiva signaali (tulosvaroitus, säästö-/tehostamisohjelma tai lomautusuhka).",
-    accentHex: "#F97316",
-    activeBorderClass: "border-[#F97316]/60",
-    activeBgClass: "bg-[#F97316]/12",
-    activeTextClass: "text-[#F97316]",
-    dotBgClass: "bg-[#F97316]",
+    accentHex: "#EA580C",
+    activeBorderClass: "border-orange-300 dark:border-[#F97316]/60",
+    activeBgClass: "bg-orange-50 dark:bg-[#F97316]/15",
+    activeTextClass: "text-orange-800 dark:text-[#F97316]",
+    dotBgClass: "bg-[#EA580C] dark:bg-[#F97316]",
   },
   {
     key: "active_yt",
@@ -69,11 +69,11 @@ const PHASE_STEPS: Array<{
     label: "Muutosneuvottelut",
     shortDesc:
       "Käynnissä olevat muutosneuvottelut tai tuore neuvottelukutsu julkisissa lähteissä.",
-    accentHex: "#EF4444",
-    activeBorderClass: "border-[#EF4444]/60",
-    activeBgClass: "bg-[#EF4444]/12",
-    activeTextClass: "text-[#EF4444]",
-    dotBgClass: "bg-[#EF4444]",
+    accentHex: "#BE123C",
+    activeBorderClass: "border-rose-300 dark:border-[#EF4444]/60",
+    activeBgClass: "bg-rose-50 dark:bg-[#EF4444]/15",
+    activeTextClass: "text-rose-800 dark:text-[#EF4444]",
+    dotBgClass: "bg-[#BE123C] dark:bg-[#EF4444]",
   },
   {
     key: "finished_yt",
@@ -81,11 +81,11 @@ const PHASE_STEPS: Array<{
     label: "YT päättyneet",
     shortDesc:
       "Viimeisimmät muutosneuvottelut on saatu päätökseen — lämpötila rajattu enintään 45° tasolle.",
-    accentHex: "#94A3B8",
-    activeBorderClass: "border-slate-400/60",
-    activeBgClass: "bg-slate-500/15",
-    activeTextClass: "text-slate-200",
-    dotBgClass: "bg-slate-400",
+    accentHex: "#64748B",
+    activeBorderClass: "border-slate-300 dark:border-slate-400/60",
+    activeBgClass: "bg-slate-100 dark:bg-slate-500/15",
+    activeTextClass: "text-slate-700 dark:text-slate-200",
+    dotBgClass: "bg-slate-500 dark:bg-slate-400",
   },
 ];
 
@@ -107,11 +107,11 @@ export function CompanyPhaseStepper({
   return (
     <section
       aria-label="Työnantajan YT-tilannevaihe"
-      className="rounded-2xl border border-[#1E293B] bg-[#151E32] p-5 sm:p-6 space-y-4"
+      className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-5 sm:p-6 space-y-4 shadow-sm dark:shadow-none"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#94A3B8]">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
             Tilannevaihe
           </span>
           <span
@@ -124,7 +124,7 @@ export function CompanyPhaseStepper({
           </span>
         </div>
 
-        <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+        <span className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8] tabular-nums">
           Lämpötila {temperature}° · {signalCount}{" "}
           {signalCount === 1 ? "signaali" : "signaalia"}
         </span>
@@ -144,8 +144,8 @@ export function CompanyPhaseStepper({
                 isCurrent
                   ? `${step.activeBorderClass} ${step.activeBgClass}`
                   : isPassed
-                    ? "border-[#334155]/80 bg-[#0B1120]/70"
-                    : "border-[#1E293B] bg-[#0B1120]/40 opacity-65"
+                    ? "border-[#CBD5E1] bg-[#F8FAFC] dark:border-[#334155]/80 dark:bg-[#0B1120]/70"
+                    : "border-[#E2E8F0] bg-[#F8FAFC]/60 dark:border-[#1E293B] dark:bg-[#0B1120]/40 opacity-75 dark:opacity-65"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -153,10 +153,10 @@ export function CompanyPhaseStepper({
                   <span
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
                       isCurrent
-                        ? `${step.dotBgClass} text-[#0B1120]`
+                        ? `${step.dotBgClass} text-white dark:text-[#0B1120]`
                         : isPassed
-                          ? "bg-[#1E293B] text-[#CBD5E1]"
-                          : "bg-[#151E32] border border-[#1E293B] text-[#64748B]"
+                          ? "bg-[#E2E8F0] text-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1]"
+                          : "bg-[#FFFFFF] border border-[#E2E8F0] text-[#64748B] dark:bg-[#151E32] dark:border-[#1E293B]"
                     }`}
                   >
                     {step.stepNum}
@@ -164,10 +164,10 @@ export function CompanyPhaseStepper({
                   <span
                     className={`truncate text-xs sm:text-sm font-semibold ${
                       isCurrent
-                        ? "text-[#F8FAFC]"
+                        ? "text-[#0F172A] dark:text-[#F8FAFC]"
                         : isPassed
-                          ? "text-[#CBD5E1]"
-                          : "text-[#94A3B8]"
+                          ? "text-[#334155] dark:text-[#CBD5E1]"
+                          : "text-[#64748B] dark:text-[#94A3B8]"
                     }`}
                   >
                     {step.label}
@@ -182,7 +182,7 @@ export function CompanyPhaseStepper({
               </div>
 
               {/* Alareunan korostuspalkki */}
-              <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[#1E293B]">
+              <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#1E293B]">
                 <div
                   className="h-full rounded-full transition-all duration-300"
                   style={{
@@ -190,7 +190,7 @@ export function CompanyPhaseStepper({
                     backgroundColor: isCurrent
                       ? step.accentHex
                       : isPassed
-                        ? "#475569"
+                        ? "#94A3B8"
                         : "transparent",
                   }}
                 />
@@ -200,7 +200,7 @@ export function CompanyPhaseStepper({
         })}
       </ol>
 
-      <p className="text-xs text-[#94A3B8] leading-relaxed">
+      <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
         {currentStep.shortDesc}
       </p>
     </section>
@@ -219,50 +219,50 @@ function getStageStyle(stage: SignalStage, eventType: string): StageStyle {
   if (stage === "active_yt") {
     return {
       label: "Muutosneuvottelut",
-      dotColor: "#EF4444",
-      dotRingColor: "rgba(239, 68, 68, 0.28)",
+      dotColor: "#BE123C",
+      dotRingColor: "rgba(190, 18, 60, 0.22)",
       badgeClass:
-        "border-[#EF4444]/50 bg-[#EF4444]/15 text-[#FCA5A5]",
-      cardAccentBorder: "border-[#EF4444]/30",
+        "border-rose-200 bg-rose-50 text-rose-800 dark:border-[#EF4444]/50 dark:bg-[#EF4444]/15 dark:text-[#FCA5A5]",
+      cardAccentBorder: "border-rose-200 dark:border-[#EF4444]/30",
     };
   }
   if (stage === "early_warning") {
     return {
       label: "Ennakkosignaali",
-      dotColor: "#F97316",
-      dotRingColor: "rgba(249, 115, 22, 0.28)",
+      dotColor: "#EA580C",
+      dotRingColor: "rgba(234, 88, 12, 0.22)",
       badgeClass:
-        "border-[#F97316]/50 bg-[#F97316]/15 text-[#FDBA74]",
-      cardAccentBorder: "border-[#F97316]/30",
+        "border-orange-200 bg-orange-50 text-orange-800 dark:border-[#F97316]/50 dark:bg-[#F97316]/15 dark:text-[#FDBA74]",
+      cardAccentBorder: "border-orange-200 dark:border-[#F97316]/30",
     };
   }
   if (stage === "finished_yt") {
     return {
       label: "YT päättyneet",
-      dotColor: "#94A3B8",
-      dotRingColor: "rgba(148, 163, 184, 0.28)",
+      dotColor: "#64748B",
+      dotRingColor: "rgba(100, 116, 139, 0.22)",
       badgeClass:
-        "border-slate-400/50 bg-slate-500/20 text-slate-200",
-      cardAccentBorder: "border-slate-500/35",
+        "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-400/50 dark:bg-slate-500/20 dark:text-slate-200",
+      cardAccentBorder: "border-slate-200 dark:border-slate-500/35",
     };
   }
   if (eventType === "hiring") {
     return {
       label: "Kasvusignaali",
-      dotColor: "#10B981",
-      dotRingColor: "rgba(16, 185, 129, 0.25)",
+      dotColor: "#059669",
+      dotRingColor: "rgba(5, 150, 105, 0.22)",
       badgeClass:
-        "border-[#10B981]/45 bg-[#10B981]/15 text-[#6EE7B7]",
-      cardAccentBorder: "border-[#10B981]/25",
+        "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-[#10B981]/45 dark:bg-[#10B981]/15 dark:text-[#6EE7B7]",
+      cardAccentBorder: "border-emerald-200 dark:border-[#10B981]/25",
     };
   }
   return {
     label: "Keskustelupulssi",
-    dotColor: "#F59E0B",
-    dotRingColor: "rgba(245, 158, 11, 0.25)",
+    dotColor: "#D97706",
+    dotRingColor: "rgba(217, 119, 6, 0.22)",
     badgeClass:
-      "border-[#F59E0B]/45 bg-[#F59E0B]/15 text-[#FCD34D]",
-    cardAccentBorder: "border-[#1E293B]",
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-[#F59E0B]/45 dark:bg-[#F59E0B]/15 dark:text-[#FCD34D]",
+    cardAccentBorder: "border-[#E2E8F0] dark:border-[#1E293B]",
   };
 }
 
@@ -368,21 +368,21 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
   ];
 
   return (
-    <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] overflow-hidden">
+    <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] overflow-hidden shadow-sm dark:shadow-none">
       {/* Otsikko & suodattimet */}
-      <div className="border-b border-[#1E293B] bg-[#0B1120]/60 px-5 py-4 space-y-3">
+      <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/60 px-5 py-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#38BDF8]">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#0284C7] dark:text-[#38BDF8]">
               <Clock className="h-3.5 w-3.5" />
               <span>Kronologinen seuranta</span>
             </div>
-            <h2 className="mt-0.5 text-lg font-semibold text-[#F8FAFC]">
+            <h2 className="mt-0.5 text-lg font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               Signaaliaikajana
             </h2>
           </div>
 
-          <span className="font-mono text-xs text-[#94A3B8] tabular-nums">
+          <span className="font-mono text-xs text-[#475569] dark:text-[#94A3B8] tabular-nums">
             {counts.all} {counts.all === 1 ? "havainto" : "havaintoa"} · tuorein
             ylimpänä
           </span>
@@ -399,8 +399,8 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                   onClick={() => setFilter(opt.key)}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? "border-[#38BDF8]/50 bg-[#1E293B] text-[#F8FAFC]"
-                      : "border-[#1E293B] bg-[#0B1120]/50 text-[#94A3B8] hover:border-[#334155] hover:text-[#F8FAFC]"
+                      ? "border-sky-300 bg-sky-50 text-[#0F172A] dark:border-[#38BDF8]/50 dark:bg-[#1E293B] dark:text-[#F8FAFC]"
+                      : "border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0B1120]/50 dark:text-[#94A3B8] dark:hover:border-[#334155] dark:hover:text-[#F8FAFC]"
                   }`}
                 >
                   {opt.dotColor && (
@@ -410,7 +410,7 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                     />
                   )}
                   <span>{opt.label}</span>
-                  <span className="font-mono text-[10px] text-[#94A3B8] tabular-nums">
+                  <span className="font-mono text-[10px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     {opt.count}
                   </span>
                 </button>
@@ -423,14 +423,14 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
       {/* Aikajanan sisältö */}
       <div className="p-5 sm:p-6">
         {counts.all === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#1E293B] bg-[#0B1120]/40 px-6 py-12 text-center space-y-2.5">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]">
+          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/40 px-6 py-12 text-center space-y-2.5">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[#059669] dark:border-[#10B981]/30 dark:bg-[#10B981]/10 dark:text-[#10B981]">
               <ShieldCheck className="h-5 w-5" />
             </div>
-            <p className="text-sm font-semibold text-[#F8FAFC]">
+            <p className="text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               Ei havaittuja ennakko- tai YT-signaaleja seurantajaksolla
             </p>
-            <p className="text-xs text-[#94A3B8] max-w-md mx-auto leading-relaxed">
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-md mx-auto leading-relaxed">
               YT-tutka seuraa automaattisesti työnantajaa {companyName} koskevia
               pörssi- ja lehdistötiedotteita sekä talousuutisia. Uudet
               ennakkosignaalit ja muutosneuvottelu-uutiset ilmestyvät tälle
@@ -438,11 +438,11 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
             </p>
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[#94A3B8]">
+          <div className="py-10 text-center text-xs text-[#475569] dark:text-[#94A3B8]">
             Valitulla suodattimella ei löytynyt signaaleja.
           </div>
         ) : (
-          <ol className="relative space-y-5 before:absolute before:left-[11px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[#1E293B]">
+          <ol className="relative space-y-5 before:absolute before:left-[11px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[#E2E8F0] dark:before:bg-[#1E293B]">
             {visibleItems.map(({ signal, stage, specificLabel }) => {
               const stageStyle = getStageStyle(stage, signal.event_type);
 
@@ -455,16 +455,16 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                       backgroundColor: stageStyle.dotColor,
                       boxShadow: `0 0 0 4px ${stageStyle.dotRingColor}`,
                     }}
-                    className="absolute left-[5px] top-4 h-3.5 w-3.5 rounded-full border-2 border-[#0B1120]"
+                    className="absolute left-[5px] top-4 h-3.5 w-3.5 rounded-full border-2 border-[#FFFFFF] dark:border-[#0B1120]"
                   />
 
                   <article
-                    className={`rounded-xl border ${stageStyle.cardAccentBorder} bg-[#0B1120]/70 hover:bg-[#0B1120] p-4 sm:p-5 transition-colors space-y-3`}
+                    className={`rounded-xl border ${stageStyle.cardAccentBorder} bg-[#F8FAFC] hover:bg-[#FFFFFF] dark:bg-[#0B1120]/70 dark:hover:bg-[#0B1120] p-4 sm:p-5 transition-colors space-y-3`}
                   >
                     {/* Ylärivi: päivämäärä, vaihemerkki, tarkka signaalityyppi */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#CBD5E1] tabular-nums">
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#334155] dark:text-[#CBD5E1] tabular-nums">
                           <Calendar className="h-3 w-3 text-[#64748B]" />
                           {formatFinnishDate(signal.published_at)}
                         </span>
@@ -485,7 +485,7 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                         </span>
 
                         {specificLabel !== stageStyle.label && (
-                          <span className="inline-flex items-center rounded border border-[#1E293B] bg-[#151E32] px-2 py-0.5 text-[11px] font-medium text-[#CBD5E1]">
+                          <span className="inline-flex items-center rounded border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] px-2 py-0.5 text-[11px] font-medium text-[#334155] dark:text-[#CBD5E1]">
                             {specificLabel}
                           </span>
                         )}
@@ -496,10 +496,10 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                         <span
                           className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium ${
                             signal.source_type === "official"
-                              ? "border-[#38BDF8]/40 bg-[#38BDF8]/10 text-[#38BDF8]"
+                              ? "border-sky-200 bg-sky-50 text-sky-800 dark:border-[#38BDF8]/40 dark:bg-[#38BDF8]/10 dark:text-[#38BDF8]"
                               : signal.source_type === "news"
-                                ? "border-[#1E293B] bg-[#151E32] text-[#CBD5E1]"
-                                : "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                                ? "border-[#E2E8F0] bg-[#FFFFFF] text-[#334155] dark:border-[#1E293B] dark:bg-[#151E32] dark:text-[#CBD5E1]"
+                                : "border-amber-200 bg-amber-50 text-amber-800 dark:border-[#F59E0B]/40 dark:bg-[#F59E0B]/10 dark:text-[#F59E0B]"
                           }`}
                         >
                           {signal.source_type === "official" ? (
@@ -515,7 +515,7 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                         {signal.severity === 0 && (
                           <span
                             title="Vahvistava lisälähde samasta tapahtumasta (ei tuplaa lämpötilaa)"
-                            className="rounded border border-[#1E293B] bg-[#151E32] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]"
+                            className="rounded border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] px-1.5 py-0.5 font-mono text-[10px] text-[#475569] dark:text-[#94A3B8]"
                           >
                             Lisälähde
                           </span>
@@ -523,18 +523,18 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                       </div>
                     </div>
 
-                    {/* Uutisen otsikko & AI-tiivistelmä */}
+                    {/* Uutisen otsikko & tiivistelmä */}
                     <div className="space-y-1.5">
-                      <h3 className="text-sm sm:text-base font-semibold leading-snug text-[#F8FAFC]">
+                      <h3 className="text-sm sm:text-base font-semibold leading-snug text-[#0F172A] dark:text-[#F8FAFC]">
                         {signal.title}
                       </h3>
-                      <p className="text-xs sm:text-sm leading-relaxed text-[#94A3B8]">
+                      <p className="text-xs sm:text-sm leading-relaxed text-[#475569] dark:text-[#94A3B8]">
                         {signal.ai_summary}
                       </p>
                     </div>
 
                     {/* Alarivi: luottamus & suora linkki alkuperäiseen uutiseen */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1E293B]/80 pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] dark:border-[#1E293B]/80 pt-2.5">
                       <span className="font-mono text-[10px] text-[#64748B]">
                         {signal.source_type === "official"
                           ? "Virallinen tiedote"
@@ -548,7 +548,7 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                         href={signal.source_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38BDF8] hover:text-[#7DD3FC] transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                       >
                         Avaa alkuperäinen uutinen
                         <ExternalLink className="h-3.5 w-3.5" />

@@ -3,27 +3,215 @@
 @tailwind utilities;
 
 :root {
-  --bg-terminal: #0b1120;
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-inset: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-meta: #475569;
+
+  --temp-green: #0f766e;
+  --temp-yellow: #ca8a04;
+  --temp-orange: #d97706;
+  --temp-red: #991b1b;
+  --temp-concluded: #475569;
+
+  /* Top 5 -pikalistan palkkivärit (Vaalea: pehmennetty 85% opasiteetti) */
+  --top-bar-red: rgba(153, 27, 27, 0.88);
+  --top-bar-orange: rgba(194, 65, 12, 0.88);
+  --top-bar-yellow: rgba(217, 119, 6, 0.88);
+  --top-bar-green: rgba(15, 118, 110, 0.88);
+  --top-bar-concluded: rgba(100, 116, 139, 0.8);
+
+  /* Tutka-SVG värit (Vaalea Päivä-tila — viileä #F1F5F9 pohja, ohuet #CBD5E1 kehät, ei neonhehkua) */
+  --radar-surface-inner: #f1f5f9;
+  --radar-surface-outer: #f1f5f9;
+  --radar-outer-stroke: #cbd5e1;
+  --radar-ring: #cbd5e1;
+  --radar-axis: #cbd5e1;
+  --radar-critical-ring: #cbd5e1;
+  --radar-scale-text: #64748b;
+  --radar-sweep-color: #2563eb;
+  --radar-sweep-mid-opacity: 0.03;
+  --radar-sweep-end-opacity: 0.07;
+  --radar-sweep-line-opacity: 0.18;
+  --radar-center-fill: #64748b;
+  --radar-center-ring-opacity: 0.25;
+  --radar-dot-stroke: #ffffff;
+  --radar-halo-opacity: 0;
+  --radar-halo-locked-opacity: 0;
+  --radar-ping-opacity: 0;
+  --radar-lock-stroke: #1e3a8a;
+  --radar-lock-ring-stroke: #93c5fd;
+
+  /* Lämpökartan ruudut (VAIN Vaalea Päivä-tila — TradingView / FT kylläiset mattavärit + valkoinen teksti) */
+  --hm-peak-bg: #991b1b;
+  --hm-peak-bg-hover: #7f1d1d;
+  --hm-peak-border: #991b1b;
+  --hm-peak-name: #ffffff;
+  --hm-peak-temp: #ffffff;
+  --hm-peak-tag-bg: rgba(0, 0, 0, 0.22);
+  --hm-peak-tag-border: rgba(255, 255, 255, 0.18);
+  --hm-peak-tag-text: #ffffff;
+
+  --hm-critical-bg: #c2410c;
+  --hm-critical-bg-hover: #9a3412;
+  --hm-critical-border: #c2410c;
+  --hm-critical-name: #ffffff;
+  --hm-critical-temp: #ffffff;
+  --hm-critical-tag-bg: rgba(0, 0, 0, 0.22);
+  --hm-critical-tag-border: rgba(255, 255, 255, 0.18);
+  --hm-critical-tag-text: #ffffff;
+
+  --hm-high-bg: #d97706;
+  --hm-high-bg-hover: #b45309;
+  --hm-high-border: #d97706;
+  --hm-high-name: #ffffff;
+  --hm-high-temp: #ffffff;
+  --hm-high-tag-bg: rgba(0, 0, 0, 0.22);
+  --hm-high-tag-border: rgba(255, 255, 255, 0.18);
+  --hm-high-tag-text: #ffffff;
+
+  --hm-watch-bg: #ca8a04;
+  --hm-watch-bg-hover: #a16207;
+  --hm-watch-border: #ca8a04;
+  --hm-watch-name: #ffffff;
+  --hm-watch-temp: #ffffff;
+  --hm-watch-tag-bg: rgba(0, 0, 0, 0.22);
+  --hm-watch-tag-border: rgba(255, 255, 255, 0.18);
+  --hm-watch-tag-text: #ffffff;
+
+  --hm-stable-bg: #0f766e;
+  --hm-stable-bg-hover: #115e59;
+  --hm-stable-border: #0f766e;
+  --hm-stable-name: #ffffff;
+  --hm-stable-temp: #ffffff;
+  --hm-stable-tag-bg: rgba(0, 0, 0, 0.22);
+  --hm-stable-tag-border: rgba(255, 255, 255, 0.18);
+  --hm-stable-tag-text: #ffffff;
+
+  --hm-concluded-bg: #e2e8f0;
+  --hm-concluded-bg-hover: #cbd5e1;
+  --hm-concluded-border: #cbd5e1;
+  --hm-concluded-name: #334155;
+  --hm-concluded-temp: #334155;
+  --hm-concluded-tag-bg: rgba(255, 255, 255, 0.72);
+  --hm-concluded-tag-border: #cbd5e1;
+  --hm-concluded-tag-text: #334155;
+}
+
+.dark {
+  --bg-page: #0b1120;
   --bg-card: #151e32;
-  --border-terminal: #1e293b;
+  --bg-inset: #0b1120;
+  --border-subtle: #1e293b;
   --text-primary: #f8fafc;
   --text-meta: #94a3b8;
+
   --temp-green: #10b981;
   --temp-yellow: #f59e0b;
   --temp-orange: #f97316;
   --temp-red: #ef4444;
+  --temp-concluded: #64748b;
+
+  /* Top 5 -pikalistan palkkivärit (Alkuperäinen Tumma Yö-tila ennallaan) */
+  --top-bar-red: #ef4444;
+  --top-bar-orange: #f97316;
+  --top-bar-yellow: #f59e0b;
+  --top-bar-green: #10b981;
+  --top-bar-concluded: #64748b;
+
+  /* Tutka-SVG värit (Tumma teema) */
+  --radar-surface-inner: #151e32;
+  --radar-surface-outer: #0b1120;
+  --radar-outer-stroke: #1e293b;
+  --radar-ring: #1e293b;
+  --radar-axis: #1e293b;
+  --radar-critical-ring: #ef4444;
+  --radar-scale-text: #94a3b8;
+  --radar-sweep-color: #f59e0b;
+  --radar-sweep-mid-opacity: 0.1;
+  --radar-sweep-end-opacity: 0.26;
+  --radar-sweep-line-opacity: 0.65;
+  --radar-center-fill: #f59e0b;
+  --radar-center-ring-opacity: 0.32;
+  --radar-dot-stroke: #0b1120;
+  --radar-halo-opacity: 0.22;
+  --radar-halo-locked-opacity: 0.32;
+  --radar-ping-opacity: 1;
+  --radar-lock-stroke: #f59e0b;
+  --radar-lock-ring-stroke: #f8fafc;
+
+  /* Lämpökartan ruutujen teemavärit (Alkuperäinen Tumma Yö-tila ennallaan) */
+  --hm-peak-bg: rgba(220, 38, 38, 0.24);
+  --hm-peak-bg-hover: rgba(220, 38, 38, 0.36);
+  --hm-peak-border: rgba(239, 68, 68, 0.7);
+  --hm-peak-name: #f8fafc;
+  --hm-peak-temp: #fecaca;
+  --hm-peak-tag-bg: rgba(69, 10, 10, 0.85);
+  --hm-peak-tag-border: rgba(239, 68, 68, 0.48);
+  --hm-peak-tag-text: #fecaca;
+
+  --hm-critical-bg: rgba(220, 38, 38, 0.24);
+  --hm-critical-bg-hover: rgba(220, 38, 38, 0.36);
+  --hm-critical-border: rgba(239, 68, 68, 0.7);
+  --hm-critical-name: #f8fafc;
+  --hm-critical-temp: #fecaca;
+  --hm-critical-tag-bg: rgba(69, 10, 10, 0.85);
+  --hm-critical-tag-border: rgba(239, 68, 68, 0.48);
+  --hm-critical-tag-text: #fecaca;
+
+  --hm-high-bg: rgba(234, 88, 12, 0.22);
+  --hm-high-bg-hover: rgba(234, 88, 12, 0.34);
+  --hm-high-border: rgba(249, 115, 22, 0.65);
+  --hm-high-name: #f8fafc;
+  --hm-high-temp: #fed7aa;
+  --hm-high-tag-bg: rgba(67, 20, 7, 0.85);
+  --hm-high-tag-border: rgba(249, 115, 22, 0.48);
+  --hm-high-tag-text: #fed7aa;
+
+  --hm-watch-bg: rgba(180, 83, 9, 0.32);
+  --hm-watch-bg-hover: rgba(180, 83, 9, 0.44);
+  --hm-watch-border: rgba(245, 158, 11, 0.6);
+  --hm-watch-name: #f8fafc;
+  --hm-watch-temp: #fde68a;
+  --hm-watch-tag-bg: rgba(69, 26, 3, 0.85);
+  --hm-watch-tag-border: rgba(245, 158, 11, 0.42);
+  --hm-watch-tag-text: #fde68a;
+
+  --hm-stable-bg: rgba(6, 95, 70, 0.32);
+  --hm-stable-bg-hover: rgba(6, 95, 70, 0.44);
+  --hm-stable-border: rgba(16, 185, 129, 0.55);
+  --hm-stable-name: #f8fafc;
+  --hm-stable-temp: #a7f3d0;
+  --hm-stable-tag-bg: rgba(2, 44, 34, 0.85);
+  --hm-stable-tag-border: rgba(16, 185, 129, 0.4);
+  --hm-stable-tag-text: #a7f3d0;
+
+  --hm-concluded-bg: rgba(71, 85, 105, 0.3);
+  --hm-concluded-bg-hover: rgba(71, 85, 105, 0.44);
+  --hm-concluded-border: rgba(148, 163, 184, 0.55);
+  --hm-concluded-name: #e2e8f0;
+  --hm-concluded-temp: #cbd5e1;
+  --hm-concluded-tag-bg: rgba(30, 41, 59, 0.85);
+  --hm-concluded-tag-border: rgba(148, 163, 184, 0.45);
+  --hm-concluded-tag-text: #cbd5e1;
 }
 
 @layer base {
   html {
-    background-color: var(--bg-terminal);
+    background-color: var(--bg-page);
     color: var(--text-primary);
-    color-scheme: dark;
+    color-scheme: light;
     scroll-behavior: smooth;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
-    background-color: var(--bg-terminal);
+    background-color: var(--bg-page);
     color: var(--text-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: hidden;
@@ -34,8 +222,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Hienovarainen finanssiterminaalin taustaruudukko */
+/* Vaaleassa tilassa tasainen, rauhallinen #F8FAFC tausta ilman ruudukkoa; ruudukko vain tummassa tilassa */
 .terminal-grid-bg {
+  background-image: none;
+}
+
+.dark .terminal-grid-bg {
   background-image:
     radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.055), transparent 55%),
     linear-gradient(to right, rgba(30, 41, 59, 0.28) 1px, transparent 1px),
@@ -43,18 +235,24 @@
   background-size: 100% 100%, 40px 40px, 40px 40px;
 }
 
-/* Tumma vierityspalkki */
+/* Vierityspalkki */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: var(--bg-page);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }

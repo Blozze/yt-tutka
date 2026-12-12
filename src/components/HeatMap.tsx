@@ -456,40 +456,45 @@ interface TreemapTilePalette {
 type TileCssVars = CSSProperties & {
   "--tile-bg": string;
   "--tile-bg-hover": string;
+  "--tile-border"?: string;
 };
 
 const TREEMAP_LEGEND = [
   {
-    label: "11–29°",
-    backgroundColor: "rgba(6, 95, 70, 0.32)",
-    borderColor: "rgba(16, 185, 129, 0.55)",
+    label: "11–39°",
+    backgroundColor: "var(--hm-stable-bg)",
+    borderColor: "var(--hm-stable-border)",
   },
   {
     label: "YT päättyneet",
-    backgroundColor: "rgba(71, 85, 105, 0.30)",
-    borderColor: "rgba(148, 163, 184, 0.55)",
+    backgroundColor: "var(--hm-concluded-bg)",
+    borderColor: "var(--hm-concluded-border)",
   },
   {
-    label: "30–59°",
-    backgroundColor: "rgba(180, 83, 9, 0.32)",
-    borderColor: "rgba(245, 158, 11, 0.6)",
+    label: "40–59°",
+    backgroundColor: "var(--hm-watch-bg)",
+    borderColor: "var(--hm-watch-border)",
   },
   {
     label: "60–79°",
-    backgroundColor: "rgba(234, 88, 12, 0.22)",
-    borderColor: "rgba(249, 115, 22, 0.65)",
+    backgroundColor: "var(--hm-high-bg)",
+    borderColor: "var(--hm-high-border)",
   },
   {
-    label: "80–100°",
-    backgroundColor: "rgba(220, 38, 38, 0.24)",
-    borderColor: "rgba(239, 68, 68, 0.7)",
+    label: "80–89°",
+    backgroundColor: "var(--hm-critical-bg)",
+    borderColor: "var(--hm-critical-border)",
+  },
+  {
+    label: "90–100°",
+    backgroundColor: "var(--hm-peak-bg)",
+    borderColor: "var(--hm-peak-border)",
   },
 ] as const;
 
 /**
- * Eksplisiittiset CSS-muuttujat (`--tile-bg`, `--tile-bg-hover`) ja reunavärit
- * lämpökartan ruuduille, jotta Tailwindin luokkajärjestys tai CSS-siivous
- * ei voi koskaan yliajaa tai pudottaa värejä tuotantokäännöksessä.
+ * Teematietoiset CSS-muuttujat (`--hm-*` -> `--tile-bg`, `--tile-bg-hover`)
+ * lämpökartan ruuduille: vaaleassa Päivä-tilassa TradingView/FT-mattavärit, tummassa Yö-tilassa alkuperäiset sävyt.
  */
 function getTreemapTilePalette(
   temp: number,
@@ -498,77 +503,83 @@ function getTreemapTilePalette(
 ): TreemapTilePalette {
   if (isConcluded) {
     return {
-      tileBg: "rgba(71, 85, 105, 0.30)",
-      tileBgHover: "rgba(71, 85, 105, 0.44)",
-      borderColor: isSelected ? "#F8FAFC" : "rgba(148, 163, 184, 0.55)",
+      tileBg: "var(--hm-concluded-bg)",
+      tileBgHover: "var(--hm-concluded-bg-hover)",
+      borderColor: isSelected ? "var(--text-primary)" : "var(--hm-concluded-border)",
       boxShadow: isSelected
-        ? "0 0 0 1px rgba(203, 213, 225, 0.85)"
+        ? "0 0 0 1px var(--hm-concluded-border)"
         : undefined,
-      nameColor: "#E2E8F0",
-      tempColor: "#CBD5E1",
-      tagBackgroundColor: "rgba(30, 41, 59, 0.85)",
-      tagBorderColor: "rgba(148, 163, 184, 0.45)",
-      tagColor: "#CBD5E1",
+      nameColor: "var(--hm-concluded-name)",
+      tempColor: "var(--hm-concluded-temp)",
+      tagBackgroundColor: "var(--hm-concluded-tag-bg)",
+      tagBorderColor: "var(--hm-concluded-tag-border)",
+      tagColor: "var(--hm-concluded-tag-text)",
+    };
+  }
+  if (temp >= 90) {
+    return {
+      tileBg: "var(--hm-peak-bg)",
+      tileBgHover: "var(--hm-peak-bg-hover)",
+      borderColor: isSelected ? "var(--text-primary)" : "var(--hm-peak-border)",
+      boxShadow: isSelected ? "0 0 0 1px var(--hm-peak-border)" : undefined,
+      nameColor: "var(--hm-peak-name)",
+      tempColor: "var(--hm-peak-temp)",
+      tagBackgroundColor: "var(--hm-peak-tag-bg)",
+      tagBorderColor: "var(--hm-peak-tag-border)",
+      tagColor: "var(--hm-peak-tag-text)",
     };
   }
   if (temp >= 80) {
     return {
-      tileBg: "rgba(220, 38, 38, 0.24)",
-      tileBgHover: "rgba(220, 38, 38, 0.36)",
-      borderColor: isSelected ? "#F8FAFC" : "rgba(239, 68, 68, 0.7)",
+      tileBg: "var(--hm-critical-bg)",
+      tileBgHover: "var(--hm-critical-bg-hover)",
+      borderColor: isSelected ? "var(--text-primary)" : "var(--hm-critical-border)",
       boxShadow: isSelected
-        ? "0 0 0 1px rgba(252, 165, 165, 0.85)"
+        ? "0 0 0 1px var(--hm-critical-border)"
         : undefined,
-      nameColor: "#F8FAFC",
-      tempColor: "#FECACA",
-      tagBackgroundColor: "rgba(69, 10, 10, 0.85)",
-      tagBorderColor: "rgba(239, 68, 68, 0.48)",
-      tagColor: "#FECACA",
+      nameColor: "var(--hm-critical-name)",
+      tempColor: "var(--hm-critical-temp)",
+      tagBackgroundColor: "var(--hm-critical-tag-bg)",
+      tagBorderColor: "var(--hm-critical-tag-border)",
+      tagColor: "var(--hm-critical-tag-text)",
     };
   }
   if (temp >= 60) {
     return {
-      tileBg: "rgba(234, 88, 12, 0.22)",
-      tileBgHover: "rgba(234, 88, 12, 0.34)",
-      borderColor: isSelected ? "#F8FAFC" : "rgba(249, 115, 22, 0.65)",
-      boxShadow: isSelected
-        ? "0 0 0 1px rgba(253, 186, 116, 0.85)"
-        : undefined,
-      nameColor: "#F8FAFC",
-      tempColor: "#FED7AA",
-      tagBackgroundColor: "rgba(67, 20, 7, 0.85)",
-      tagBorderColor: "rgba(249, 115, 22, 0.48)",
-      tagColor: "#FED7AA",
+      tileBg: "var(--hm-high-bg)",
+      tileBgHover: "var(--hm-high-bg-hover)",
+      borderColor: isSelected ? "var(--text-primary)" : "var(--hm-high-border)",
+      boxShadow: isSelected ? "0 0 0 1px var(--hm-high-border)" : undefined,
+      nameColor: "var(--hm-high-name)",
+      tempColor: "var(--hm-high-temp)",
+      tagBackgroundColor: "var(--hm-high-tag-bg)",
+      tagBorderColor: "var(--hm-high-tag-border)",
+      tagColor: "var(--hm-high-tag-text)",
     };
   }
-  if (temp >= 30) {
+  if (temp >= 40) {
     return {
-      tileBg: "rgba(180, 83, 9, 0.32)",
-      tileBgHover: "rgba(180, 83, 9, 0.44)",
-      borderColor: isSelected ? "#F8FAFC" : "rgba(245, 158, 11, 0.6)",
-      boxShadow: isSelected
-        ? "0 0 0 1px rgba(252, 211, 77, 0.8)"
-        : undefined,
-      nameColor: "#F8FAFC",
-      tempColor: "#FDE68A",
-      tagBackgroundColor: "rgba(69, 26, 3, 0.85)",
-      tagBorderColor: "rgba(245, 158, 11, 0.42)",
-      tagColor: "#FDE68A",
+      tileBg: "var(--hm-watch-bg)",
+      tileBgHover: "var(--hm-watch-bg-hover)",
+      borderColor: isSelected ? "var(--text-primary)" : "var(--hm-watch-border)",
+      boxShadow: isSelected ? "0 0 0 1px var(--hm-watch-border)" : undefined,
+      nameColor: "var(--hm-watch-name)",
+      tempColor: "var(--hm-watch-temp)",
+      tagBackgroundColor: "var(--hm-watch-tag-bg)",
+      tagBorderColor: "var(--hm-watch-tag-border)",
+      tagColor: "var(--hm-watch-tag-text)",
     };
   }
-  const isStable = temp <= 10;
   return {
-    tileBg: "rgba(6, 95, 70, 0.32)",
-    tileBgHover: "rgba(6, 95, 70, 0.44)",
-    borderColor: isSelected ? "#F8FAFC" : "rgba(16, 185, 129, 0.55)",
-    boxShadow: isSelected
-      ? "0 0 0 1px rgba(110, 231, 183, 0.8)"
-      : undefined,
-    nameColor: isStable ? "#CBD5E1" : "#F8FAFC",
-    tempColor: isStable ? "rgba(52, 211, 153, 0.92)" : "#A7F3D0",
-    tagBackgroundColor: "rgba(2, 44, 34, 0.85)",
-    tagBorderColor: "rgba(16, 185, 129, 0.4)",
-    tagColor: "#A7F3D0",
+    tileBg: "var(--hm-stable-bg)",
+    tileBgHover: "var(--hm-stable-bg-hover)",
+    borderColor: isSelected ? "var(--text-primary)" : "var(--hm-stable-border)",
+    boxShadow: isSelected ? "0 0 0 1px var(--hm-stable-border)" : undefined,
+    nameColor: "var(--hm-stable-name)",
+    tempColor: "var(--hm-stable-temp)",
+    tagBackgroundColor: "var(--hm-stable-tag-bg)",
+    tagBorderColor: "var(--hm-stable-tag-border)",
+    tagColor: "var(--hm-stable-tag-text)",
   };
 }
 
@@ -709,9 +720,9 @@ export function HeatMap({
     const layout = treemap<TreemapCompanyDatum>()
       .tile(smartHorizontalSquarify)
       .size([treemapWidth, treemapHeight])
-      .paddingOuter(5)
-      .paddingInner(4)
-      .paddingTop((node) => (node.depth === 1 ? 26 : 5))
+      .paddingOuter(4)
+      .paddingInner(3)
+      .paddingTop((node) => (node.depth === 1 ? 26 : 3))
       .round(true);
 
     const tiledRoot = layout(root);
@@ -777,19 +788,19 @@ export function HeatMap({
       {/* Otsikko + valitsimet */}
       <div className="mb-4 flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#38BDF8]">
-            <Flame className="h-3.5 w-3.5 text-[#F97316]" />
-            <span>Markkinakartta · Finviz-näkymä</span>
+          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#0284C7] dark:text-[#38BDF8]">
+            <Flame className="h-3.5 w-3.5 text-[#EA580C] dark:text-[#F97316]" />
+            <span>Toimialajakauma · Lämpökartta</span>
           </div>
-          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#F8FAFC]">
+          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
             Suomen YT-lämpökartta
           </h2>
-          <p className="mt-0.5 text-xs text-[#94A3B8]">
-            <strong className="font-mono text-[#F8FAFC]">
+          <p className="mt-0.5 text-xs text-[#475569] dark:text-[#94A3B8]">
+            <strong className="font-mono text-[#0F172A] dark:text-[#F8FAFC]">
               {allActiveCompanies.length} aktiivista työnantajaa
             </strong>{" "}
             ·{" "}
-            <span className="font-mono text-[#CBD5E1]">
+            <span className="font-mono text-[#475569] dark:text-[#CBD5E1]">
               {companies.length} seurannassa
             </span>
           </p>
@@ -804,23 +815,23 @@ export function HeatMap({
             onClick={() => setHideConcluded((v) => !v)}
             className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
               hideConcluded
-                ? "border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#F8FAFC]"
-                : "border-[#1E293B] bg-[#151E32] text-[#CBD5E1] hover:border-[#334155] hover:text-[#F8FAFC]"
+                ? "border-sky-300 bg-sky-50 text-[#0F172A] dark:border-[#38BDF8]/60 dark:bg-[#38BDF8]/15 dark:text-[#F8FAFC]"
+                : "border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#151E32] dark:text-[#CBD5E1] dark:hover:border-[#334155] dark:hover:text-[#F8FAFC]"
             }`}
             title="Piilota jo päättyneet muutosneuvottelut ja näytä pelkkä ennustekartta"
           >
             {hideConcluded ? (
-              <EyeOff className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <EyeOff className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
             ) : (
-              <Eye className="h-3.5 w-3.5 text-[#94A3B8]" />
+              <Eye className="h-3.5 w-3.5 text-[#64748B] dark:text-[#94A3B8]" />
             )}
             <span>Piilota YT päättyneet</span>
             {concludedCount > 0 && (
               <span
                 className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                   hideConcluded
-                    ? "bg-[#38BDF8]/20 text-[#7DD3FC]"
-                    : "bg-[#0B1120] text-[#94A3B8]"
+                    ? "bg-sky-100 text-sky-800 dark:bg-[#38BDF8]/20 dark:text-[#7DD3FC]"
+                    : "bg-[#F1F5F9] text-[#475569] dark:bg-[#0B1120] dark:text-[#94A3B8]"
                 }`}
               >
                 {concludedCount}
@@ -829,11 +840,13 @@ export function HeatMap({
             <span
               aria-hidden="true"
               className={`ml-0.5 inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
-                hideConcluded ? "bg-[#38BDF8]" : "bg-[#334155]"
+                hideConcluded
+                  ? "bg-[#0284C7] dark:bg-[#38BDF8]"
+                  : "bg-[#CBD5E1] dark:bg-[#334155]"
               }`}
             >
               <span
-                className={`h-3 w-3 rounded-full bg-[#F8FAFC] transition-transform ${
+                className={`h-3 w-3 rounded-full bg-[#FFFFFF] transition-transform ${
                   hideConcluded ? "translate-x-3" : "translate-x-0"
                 }`}
               />
@@ -841,14 +854,14 @@ export function HeatMap({
           </button>
 
           {/* Desktopin näkymävalitsin: Lämpökartta | Kortit */}
-          <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
+          <div className="hidden md:inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-1">
             <button
               type="button"
               onClick={() => setDesktopView("treemap")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 desktopView === "treemap"
-                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
-                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                  ? "bg-[#F1F5F9] text-[#0F172A] shadow-sm dark:bg-[#1E293B] dark:text-[#F8FAFC]"
+                  : "text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
               }`}
             >
               <SquareKanban className="h-3.5 w-3.5" />
@@ -859,8 +872,8 @@ export function HeatMap({
               onClick={() => setDesktopView("cards")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 desktopView === "cards"
-                  ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
-                  : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                  ? "bg-[#F1F5F9] text-[#0F172A] shadow-sm dark:bg-[#1E293B] dark:text-[#F8FAFC]"
+                  : "text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
@@ -869,8 +882,8 @@ export function HeatMap({
           </div>
 
           {/* Aikavälivalitsin (30 pv / 6 kk / 12 kk) */}
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[#1E293B] bg-[#151E32] p-1">
-            <Clock className="ml-2 mr-1 h-3.5 w-3.5 text-[#94A3B8]" />
+          <div className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-1">
+            <Clock className="ml-2 mr-1 h-3.5 w-3.5 text-[#64748B] dark:text-[#94A3B8]" />
             {TIMEFRAMES.map((tf) => {
               const active = timeframe === tf.key;
               return (
@@ -880,8 +893,8 @@ export function HeatMap({
                   onClick={() => setTimeframe(tf.key)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-[#1E293B] text-[#F8FAFC] shadow-sm"
-                      : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                      ? "bg-[#F1F5F9] text-[#0F172A] shadow-sm dark:bg-[#1E293B] dark:text-[#F8FAFC]"
+                      : "text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                   }`}
                 >
                   {tf.label}
@@ -894,7 +907,7 @@ export function HeatMap({
 
       {/* Toimialasuodattimet */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8] mr-1">
+        <span className="inline-flex items-center gap-1.5 text-xs text-[#475569] dark:text-[#94A3B8] mr-1">
           <Filter className="h-3.5 w-3.5" />
           Toimiala:
         </span>
@@ -912,14 +925,16 @@ export function HeatMap({
               onClick={() => setSelectedIndustry(industry)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? "border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#F8FAFC]"
-                  : "border-[#1E293B] bg-[#151E32] text-[#94A3B8] hover:border-[#334155] hover:text-[#F8FAFC]"
+                  ? "border-sky-300 bg-sky-50 text-[#0F172A] dark:border-[#38BDF8]/60 dark:bg-[#38BDF8]/15 dark:text-[#F8FAFC]"
+                  : "border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#151E32] dark:text-[#94A3B8] dark:hover:border-[#334155] dark:hover:text-[#F8FAFC]"
               }`}
             >
               <span>{industry}</span>
               <span
                 className={`font-mono text-[10px] ${
-                  active ? "text-[#38BDF8]" : "text-[#64748B]"
+                  active
+                    ? "text-[#0284C7] dark:text-[#38BDF8]"
+                    : "text-[#64748B]"
                 }`}
               >
                 {count}
@@ -930,19 +945,19 @@ export function HeatMap({
       </div>
 
       {/* Pääkortti */}
-      <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] overflow-hidden">
+      <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] overflow-hidden shadow-sm dark:shadow-none">
         {/* Ylä-tilannepalkki + värilegenda */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0B1120]/60 px-4 py-2.5 text-xs text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/60 px-4 py-2.5 text-xs text-[#475569] dark:text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-2">
             <span>
               Kartassa{" "}
-              <strong className="font-mono text-[#F97316]">
+              <strong className="font-mono text-[#C2410C] dark:text-[#F97316]">
                 {treemapCompanies.length}
               </strong>{" "}
               aktiivista työnantajaa (yli 10°)
             </span>
             {hideConcluded && (
-              <span className="inline-flex items-center rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7DD3FC]">
+              <span className="inline-flex items-center rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] text-sky-800 dark:border-[#38BDF8]/40 dark:bg-[#38BDF8]/10 dark:text-[#7DD3FC]">
                 Ennustekartta · YT päättyneet piilotettu
               </span>
             )}
@@ -965,17 +980,17 @@ export function HeatMap({
         </div>
 
         {/* ============================================================
-            DESKTOP-NÄKYMÄ: FINVIZ-TYYLINEN TOIMIALALÄMPÖKARTTA (TREEMAP)
+            DESKTOP-NÄKYMÄ: TOIMIALALÄMPÖKARTTA (TREEMAP)
            ============================================================ */}
         {desktopView === "treemap" && (
-          <div className="hidden md:block p-2 bg-[#0B1120]">
+          <div className="hidden md:block p-2 bg-[#FFFFFF] dark:bg-[#0B1120]">
             {treemapCompanies.length === 0 ? (
               <div className="px-6 py-16 text-center space-y-2">
-                <p className="text-sm font-medium text-[#F8FAFC]">
+                <p className="text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC]">
                   Toimialalla &ldquo;{selectedIndustry}&rdquo; ei ole kohonneita
                   (yli 10°) YT-signaaleja.
                 </p>
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                   Avaa kaikkien työnantajien lista alta nähdäksesi vakaalla
                   perustasolla (10°) olevat yritykset.
                 </p>
@@ -996,14 +1011,14 @@ export function HeatMap({
                       width: `${sector.width}px`,
                       height: `${sector.height}px`,
                     }}
-                    className="absolute rounded-lg border border-[#1E293B] bg-[#10182B] overflow-hidden pointer-events-none"
+                    className="absolute rounded-lg border border-[#CBD5E1] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#10182B] overflow-hidden pointer-events-none"
                   >
-                    <div className="flex h-[26px] items-center justify-between px-2.5 border-b border-[#1E293B] bg-[#0B1120]/95">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300 truncate">
+                    <div className="flex h-[26px] items-center justify-between px-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/95">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#334155] dark:text-slate-300 truncate">
                         {sector.name}
                       </span>
                       {sector.width >= 130 && (
-                        <span className="ml-2 shrink-0 font-mono text-[10px] text-slate-400">
+                        <span className="ml-2 shrink-0 font-mono text-[10px] text-[#64748B] dark:text-slate-400">
                           {sector.count}
                         </span>
                       )}
@@ -1128,7 +1143,13 @@ export function HeatMap({
                               {leaf.company.name}
                             </span>
                             {leaf.company.temp_delta_24h !== 0 && (
-                              <span className="shrink-0 rounded bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white/85 tabular-nums">
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                                  isConcluded
+                                    ? "bg-slate-900/10 text-[#334155] dark:bg-black/25 dark:text-white/85"
+                                    : "bg-[rgba(0,0,0,0.22)] text-[#FFFFFF] dark:bg-black/25 dark:text-white/85"
+                                }`}
+                              >
                                 {formatTempChange(leaf.company.temp_delta_24h)}
                               </span>
                             )}
@@ -1181,7 +1202,13 @@ export function HeatMap({
                             {leaf.company.temp_delta_24h !== 0 &&
                               leaf.width >= 135 &&
                               leaf.height >= 72 && (
-                                <span className="shrink-0 rounded bg-black/20 px-1 py-0.5 font-mono text-[10px] text-white/80 tabular-nums">
+                                <span
+                                  className={`shrink-0 rounded px-1 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                                    isConcluded
+                                      ? "bg-slate-900/10 text-[#334155] dark:bg-black/20 dark:text-white/80"
+                                      : "bg-[rgba(0,0,0,0.22)] text-[#FFFFFF] dark:bg-black/20 dark:text-white/80"
+                                  }`}
+                                >
                                   {formatTempChange(leaf.company.temp_delta_24h)}
                                 </span>
                               )}
@@ -1195,7 +1222,7 @@ export function HeatMap({
                 {/* Desktopin hover-tooltip */}
                 {hoveredTile && !activeCompanyId && (
                   <div
-                    className="pointer-events-none absolute z-30 w-72 rounded-xl border border-[#334155] bg-[#0B1120]/95 p-3 shadow-2xl shadow-black/70 backdrop-blur-md"
+                    className="pointer-events-none absolute z-30 w-72 rounded-xl border border-[#CBD5E1] bg-[#FFFFFF]/95 dark:border-[#334155] dark:bg-[#0B1120]/95 p-3 shadow-xl shadow-slate-900/15 dark:shadow-2xl dark:shadow-black/70 backdrop-blur-md"
                     style={{
                       left: `${Math.max(
                         8,
@@ -1209,7 +1236,7 @@ export function HeatMap({
                     }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-xs text-[#F8FAFC] truncate">
+                      <span className="font-semibold text-xs text-[#0F172A] dark:text-[#F8FAFC] truncate">
                         {hoveredTile.company.name}
                       </span>
                       <span
@@ -1218,13 +1245,13 @@ export function HeatMap({
                           color: getTempStyle(
                             hoveredTile.temp,
                             hoveredTile.company.is_yt_concluded
-                          ).hex,
+                          ).cssColor,
                         }}
                       >
                         {hoveredTile.temp}°
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-[#475569] dark:text-[#94A3B8]">
                       <span className="truncate">
                         {hoveredTile.company.industry}
                       </span>
@@ -1236,7 +1263,7 @@ export function HeatMap({
                         signaalia
                       </span>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-slate-300 truncate">
+                    <p className="mt-1.5 text-[11px] text-[#334155] dark:text-slate-300 truncate">
                       {hoveredTile.company.latest_summary ??
                         "Vakaa tilanne — ei tuoreita muutosneuvottelu-uutisia."}
                     </p>
@@ -1258,7 +1285,7 @@ export function HeatMap({
           }
         >
           {filteredActiveCompanies.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#94A3B8]">
+            <div className="py-10 text-center text-xs text-[#475569] dark:text-[#94A3B8]">
               Toimialalla ei ole aktiivisia YT-signaaleja. Avaa täysi lista
               alta.
             </div>
@@ -1267,7 +1294,7 @@ export function HeatMap({
               {/* Kuumimmat kortit (>= 60°) */}
               {hotActiveCompanies.length > 0 && (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#F97316]">
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#C2410C] dark:text-[#F97316]">
                     <span>Kuumimmat (60°+)</span>
                     <span>{hotActiveCompanies.length} kpl</span>
                   </div>
@@ -1288,7 +1315,7 @@ export function HeatMap({
                       const cardStyle: TileCssVars = {
                         "--tile-bg": palette.tileBg,
                         "--tile-bg-hover": palette.tileBgHover,
-                        borderColor: palette.borderColor,
+                        "--tile-border": palette.borderColor,
                         boxShadow: palette.boxShadow,
                       };
 
@@ -1298,17 +1325,17 @@ export function HeatMap({
                           type="button"
                           onClick={() => onSelectCompany(company, timeframe)}
                           style={cardStyle}
-                          className="group w-full text-left rounded-xl border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] p-4 transition-colors space-y-2.5 relative overflow-hidden"
+                          className="group w-full text-left rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] hover:bg-[#F8FAFC] dark:border-[var(--tile-border)] dark:bg-[var(--tile-bg)] dark:hover:bg-[var(--tile-bg-hover)] p-4 transition-colors space-y-2.5 relative overflow-hidden"
                         >
                           <div
                             className="absolute inset-y-0 left-0 w-1"
-                            style={{ backgroundColor: style.hex }}
+                            style={{ backgroundColor: style.cssColor }}
                           />
 
                           <div className="flex items-start justify-between gap-3 pl-1.5">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="font-semibold text-base text-[#F8FAFC] group-hover:text-white truncate">
+                                <h3 className="font-semibold text-base text-[#0F172A] dark:text-[#F8FAFC] dark:group-hover:text-white truncate">
                                   {company.name}
                                 </h3>
                                 {eventTag && (
@@ -1319,7 +1346,7 @@ export function HeatMap({
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                              <p className="mt-0.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                                 {company.industry}
                               </p>
                             </div>
@@ -1333,10 +1360,10 @@ export function HeatMap({
                               <span
                                 className={`mt-1 inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums ${
                                   delta > 0
-                                    ? "text-[#EF4444]"
+                                    ? "text-[#BE123C] dark:text-[#EF4444]"
                                     : delta < 0
-                                      ? "text-[#10B981]"
-                                      : "text-[#94A3B8]"
+                                      ? "text-[#059669] dark:text-[#10B981]"
+                                      : "text-[#475569] dark:text-[#94A3B8]"
                                 }`}
                               >
                                 {delta > 0 ? (
@@ -1351,7 +1378,7 @@ export function HeatMap({
                             </div>
                           </div>
 
-                          <p className="pl-1.5 text-xs leading-relaxed text-[#94A3B8] line-clamp-2">
+                          <p className="pl-1.5 text-xs leading-relaxed text-[#475569] dark:text-[#94A3B8] line-clamp-2">
                             {company.latest_summary ??
                               "Ei tuoretta uutistiivistelmää."}
                           </p>
@@ -1365,7 +1392,7 @@ export function HeatMap({
               {/* Muut aktiiviset (< 60°) */}
               {moderateActiveCompanies.length > 0 && (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
                     <span>Tarkkailussa &amp; aktiiviset</span>
                     <span>{moderateActiveCompanies.length} kpl</span>
                   </div>
@@ -1385,7 +1412,7 @@ export function HeatMap({
                       const cardStyle: TileCssVars = {
                         "--tile-bg": palette.tileBg,
                         "--tile-bg-hover": palette.tileBgHover,
-                        borderColor: palette.borderColor,
+                        "--tile-border": palette.borderColor,
                         boxShadow: palette.boxShadow,
                       };
 
@@ -1395,10 +1422,10 @@ export function HeatMap({
                           type="button"
                           onClick={() => onSelectCompany(company, timeframe)}
                           style={cardStyle}
-                          className="group text-left rounded-xl border bg-[var(--tile-bg)] hover:bg-[var(--tile-bg-hover)] p-3 transition-colors flex flex-col justify-between gap-2"
+                          className="group text-left rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] hover:bg-[#F8FAFC] dark:border-[var(--tile-border)] dark:bg-[var(--tile-bg)] dark:hover:bg-[var(--tile-bg-hover)] p-3 transition-colors flex flex-col justify-between gap-2"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="font-semibold text-xs sm:text-sm text-[#F8FAFC] leading-snug line-clamp-2">
+                            <span className="font-semibold text-xs sm:text-sm text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2">
                               {company.name}
                             </span>
                             <span
@@ -1409,7 +1436,7 @@ export function HeatMap({
                           </div>
 
                           <div className="flex items-center justify-between gap-1.5 text-[10px]">
-                            <span className="truncate text-[#94A3B8]">
+                            <span className="truncate text-[#475569] dark:text-[#94A3B8]">
                               {eventTag || company.industry}
                             </span>
                           </div>
@@ -1424,10 +1451,10 @@ export function HeatMap({
         </div>
 
         {/* Hillitty alapalkki: pääsy kaikkien työnantajien listaan */}
-        <div className="border-t border-[#1E293B] bg-[#0B1120]/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-[#94A3B8]">
+        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
             Vakaalla perustasolla (10°):{" "}
-            <strong className="font-mono text-[#10B981]">
+            <strong className="font-mono text-[#059669] dark:text-[#10B981]">
               {baselineCount}
             </strong>{" "}
             työnantajaa
@@ -1436,9 +1463,9 @@ export function HeatMap({
           <button
             type="button"
             onClick={() => setShowAllList((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E293B] bg-[#151E32] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:border-[#334155] hover:text-[#F8FAFC] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:border-[#CBD5E1] dark:border-[#1E293B] dark:bg-[#151E32] dark:text-[#CBD5E1] dark:hover:border-[#334155] dark:hover:text-[#F8FAFC] transition-colors"
           >
-            <List className="h-3.5 w-3.5 text-[#94A3B8]" />
+            <List className="h-3.5 w-3.5 text-[#64748B] dark:text-[#94A3B8]" />
             <span>
               {showAllList
                 ? "Piilota täysi lista"
@@ -1454,7 +1481,7 @@ export function HeatMap({
 
         {/* Valinnainen kaikkien työnantajien lista */}
         {showAllList && (
-          <div className="border-t border-[#1E293B] bg-[#0B1120]/80 p-4 max-h-[380px] overflow-y-auto">
+          <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/80 p-4 max-h-[380px] overflow-y-auto">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {allFilteredList.map((company) => {
                 const temp = getTempForTimeframe(company, timeframe);
@@ -1464,13 +1491,13 @@ export function HeatMap({
                     key={company.id}
                     type="button"
                     onClick={() => onSelectCompany(company, timeframe)}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#1E293B]/80 bg-[#151E32]/70 px-3 py-2 text-left hover:border-[#334155] hover:bg-[#1E293B]/60 transition-colors"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-left hover:border-[#CBD5E1] hover:bg-[#F1F5F9] dark:border-[#1E293B]/80 dark:bg-[#151E32]/70 dark:hover:border-[#334155] dark:hover:bg-[#1E293B]/60 transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-[#F8FAFC]">
+                      <p className="truncate text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
                         {company.name}
                       </p>
-                      <p className="truncate text-[10px] text-[#94A3B8]">
+                      <p className="truncate text-[10px] text-[#475569] dark:text-[#94A3B8]">
                         {company.industry}
                       </p>
                     </div>

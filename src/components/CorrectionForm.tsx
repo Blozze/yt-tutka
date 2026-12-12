@@ -64,7 +64,7 @@ export function CorrectionForm() {
         <div className="space-y-1.5">
           <label
             htmlFor="company_name"
-            className="block text-xs font-medium text-[#F8FAFC]"
+            className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
           >
             Yrityksen nimi *
           </label>
@@ -75,14 +75,14 @@ export function CorrectionForm() {
             value={companyName}
             onChange={(e) => setCompanyName(e.target.value)}
             placeholder="Esim. Esimerkki Oyj"
-            className="w-full rounded-lg border border-[#1E293B] bg-[#0B1120] px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder-[#94A3B8]/60 focus:border-[#38BDF8]/60 focus:outline-none"
+            className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#64748B] focus:border-slate-500 focus:bg-[#FFFFFF] focus:outline-none dark:border-[#1E293B] dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:placeholder-[#94A3B8]/60 dark:focus:border-[#38BDF8]/60"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="contact_email"
-            className="block text-xs font-medium text-[#F8FAFC]"
+            className="block text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]"
           >
             Yhteyshenkilön sähköposti *
           </label>
@@ -93,7 +93,7 @@ export function CorrectionForm() {
             value={contactEmail}
             onChange={(e) => setContactEmail(e.target.value)}
             placeholder="nimi@yritys.fi"
-            className="w-full rounded-lg border border-[#1E293B] bg-[#0B1120] px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder-[#94A3B8]/60 focus:border-[#38BDF8]/60 focus:outline-none"
+            className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#64748B] focus:border-slate-500 focus:bg-[#FFFFFF] focus:outline-none dark:border-[#1E293B] dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:placeholder-[#94A3B8]/60 dark:focus:border-[#38BDF8]/60"
           />
         </div>
       </div>
@@ -137,8 +137,8 @@ export function CorrectionForm() {
         <div
           className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-xs ${
             status.type === "success"
-              ? "border-[#10B981]/40 bg-[#10B981]/10 text-[#10B981]"
-              : "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#EF4444]"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-[#10B981]/40 dark:bg-[#10B981]/10 dark:text-[#10B981]"
+              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-[#EF4444]/40 dark:bg-[#EF4444]/10 dark:text-[#EF4444]"
           }`}
         >
           <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
@@ -150,7 +150,7 @@ export function CorrectionForm() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-5 py-2.5 text-sm font-semibold text-[#0B1120] hover:bg-[#34D399] transition-colors disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] hover:bg-slate-800 dark:bg-[#10B981] dark:text-[#0B1120] dark:hover:bg-[#34D399] transition-colors disabled:opacity-60"
         >
           <Send className="h-4 w-4" />
           {submitting ? "Lähetetään..." : "Lähetä oikaisupyyntö"}

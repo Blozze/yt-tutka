@@ -32,26 +32,26 @@ export function TempHistoryChart({
   }));
 
   return (
-    <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] p-6 flex flex-col justify-between">
+    <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-6 flex flex-col justify-between shadow-sm dark:shadow-none">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-xs font-mono uppercase tracking-wider text-[#94A3B8]">
+          <span className="text-xs font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
             12 kk lämpötilahistoria
           </span>
-          <h2 className="text-base font-semibold text-[#F8FAFC] mt-0.5">
+          <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
             YT-indeksin kehitys (0–100°)
           </h2>
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-[10px] text-[#94A3B8]">
+        <div className="flex items-center gap-3 font-mono text-[10px] text-[#475569] dark:text-[#94A3B8]">
           <span className="inline-flex items-center gap-1">
-            <span className="h-0.5 w-3 bg-[#F59E0B]" /> 30°
+            <span className="h-0.5 w-3 bg-[#D97706] dark:bg-[#F59E0B]" /> 40°
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-0.5 w-3 bg-[#F97316]" /> 60°
+            <span className="h-0.5 w-3 bg-[#EA580C] dark:bg-[#F97316]" /> 60°
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-0.5 w-3 bg-[#EF4444]" /> 80°
+            <span className="h-0.5 w-3 bg-[#BE123C] dark:bg-[#EF4444]" /> 80°
           </span>
         </div>
       </div>
@@ -70,32 +70,32 @@ export function TempHistoryChart({
             </defs>
 
             <CartesianGrid
-              stroke="#1E293B"
+              stroke="var(--border-subtle)"
               strokeDasharray="3 3"
               vertical={false}
             />
 
             <XAxis
               dataKey="label"
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
-              axisLine={{ stroke: "#1E293B" }}
+              tick={{ fill: "var(--text-meta)", fontSize: 11 }}
+              axisLine={{ stroke: "var(--border-subtle)" }}
               tickLine={false}
               minTickGap={24}
             />
 
             <YAxis
               domain={[0, 100]}
-              ticks={[0, 30, 60, 80, 100]}
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              ticks={[0, 40, 60, 80, 100]}
+              tick={{ fill: "var(--text-meta)", fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               tickFormatter={(v) => `${v}°`}
             />
 
             <ReferenceLine
-              y={30}
-              stroke="#F59E0B"
-              strokeOpacity={0.28}
+              y={40}
+              stroke="#D97706"
+              strokeOpacity={0.32}
               strokeDasharray="4 4"
             />
             <ReferenceLine
@@ -120,8 +120,8 @@ export function TempHistoryChart({
                 };
                 const tStyle = getTempStyle(item.temperature);
                 return (
-                  <div className="rounded-lg border border-[#334155] bg-[#0B1120]/95 px-3 py-2 shadow-xl">
-                    <p className="font-mono text-[11px] text-[#94A3B8]">
+                  <div className="rounded-lg border border-[#CBD5E1] bg-[#FFFFFF]/95 dark:border-[#334155] dark:bg-[#0B1120]/95 px-3 py-2 shadow-xl">
+                    <p className="font-mono text-[11px] text-[#475569] dark:text-[#94A3B8]">
                       {item.fullDate}
                     </p>
                     <p

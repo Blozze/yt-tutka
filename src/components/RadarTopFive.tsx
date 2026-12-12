@@ -6,7 +6,6 @@ import {
   Activity,
   ArrowRight,
   Crosshair,
-  Pause,
   Radio,
 } from "lucide-react";
 import type {
@@ -87,12 +86,45 @@ function getTargetDotRadius(temp: number): number {
   return 10;
 }
 
-function getFilledBadgeFill(temp: number, isConcluded = false): string {
-  if (isConcluded) return "#475569";
-  if (temp >= 80) return "#DC2626";
-  if (temp >= 60) return "#EA580C";
-  if (temp >= 30) return "#D97706";
-  return "#059669";
+function getLightMatteDotHex(temp: number, isConcluded = false): string {
+  if (isConcluded) return "#64748B";
+  if (temp >= 90) return "#991B1B";
+  if (temp >= 80) return "#C2410C";
+  if (temp >= 60) return "#D97706";
+  if (temp >= 40) return "#CA8A04";
+  return "#0F766E";
+}
+
+/**
+ * Tutkan nimilapun lämpötilapilleri:
+ * - Vaalea Päivä-tila: TradingView/FT-mattavärit valkoisella tekstillä (ilman neonhehkua)
+ * - Alkuperäinen Tumma Yö-tila: alkuperäiset kiinteät lämpötilapillerit ennallaan
+ */
+function getRadarPillBadgeClasses(temp: number, isConcluded = false): string {
+  if (isConcluded) {
+    return "bg-[#E2E8F0] text-[#334155] dark:bg-[#475569] dark:text-white";
+  }
+  if (temp >= 90) {
+    return "bg-[#991B1B] text-[#FFFFFF] dark:bg-[#EF4444] dark:text-white";
+  }
+  if (temp >= 80) {
+    return "bg-[#C2410C] text-[#FFFFFF] dark:bg-[#EF4444] dark:text-white";
+  }
+  if (temp >= 60) {
+    return "bg-[#D97706] text-[#FFFFFF] dark:bg-[#F97316] dark:text-white";
+  }
+  if (temp >= 40) {
+    return "bg-[#CA8A04] text-[#FFFFFF] dark:bg-[#F59E0B] dark:text-white";
+  }
+  return "bg-[#0F766E] text-[#FFFFFF] dark:bg-[#10B981] dark:text-white";
+}
+
+function getTopListBarFill(temp: number, isConcluded = false): string {
+  if (isConcluded) return "var(--top-bar-concluded)";
+  if (temp >= 80) return "var(--top-bar-red)";
+  if (temp >= 60) return "var(--top-bar-orange)";
+  if (temp >= 40) return "var(--top-bar-yellow)";
+  return "var(--top-bar-green)";
 }
 
 function tempToRadarRadius(temp: number, rank: number): number {
@@ -272,47 +304,53 @@ export function RadarTopFive({
       {/* Osion otsikkorivi */}
       <div className="mb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#F59E0B]">
+          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#1E3A8A] dark:text-[#F59E0B]">
             <Activity className="h-3.5 w-3.5" />
-            <span>Mission Control · Live-tutka</span>
+            <span>Tilannekuva · Päivitetty</span>
+            <span className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+            <span className="normal-case tracking-normal text-[#475569] dark:text-[#94A3B8]">
+              {relativeUpdateLabel}
+            </span>
           </div>
-          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#F8FAFC]">
+          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
             Tutkan kuumin viisikko
           </h2>
         </div>
-        <p className="text-xs text-[#94A3B8]">
-          Hover lukitsee kohteen · klikkaus avaa pikakortin
+        <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+          Valitse yritys listalta tai tutkalta tarkastellaksesi signaaleja
         </p>
       </div>
 
       {/* 1. 2-PALSTAINEN RINNAKKAISASETTELU JO md: (768px) LEVEYDELTÄ */}
       <div className="grid grid-cols-1 md:grid-cols-[1.15fr_0.85fr] gap-5 items-stretch">
         {/* ============================================================
-            VASEN PALSTA: TÄYTELÄINEN TUTKA + 4 KULMAN HUD-TELEMETRIA
+            VASEN PALSTA: INTERAKTIIVINEN TUTKA + TILASTOTIEDOT
            ============================================================ */}
-        <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] p-4 flex flex-col justify-between relative overflow-hidden shadow-xl shadow-black/25">
-          {/* YLÄREUNA: Vasen & oikea kulma + toimialan pikavalintapillerit */}
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-4 flex flex-col justify-between relative overflow-hidden shadow-sm dark:shadow-xl dark:shadow-black/25">
+          {/* YLÄREUNA: Seurattujen määrä, live-aikaleima ja toimialan pikavalinnat */}
           <div className="z-10 flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
               {/* Vasen yläkulma */}
               <div className="flex items-center gap-2">
-                <Radio className="h-3.5 w-3.5 text-[#F59E0B]" />
-                <span className="font-semibold text-[#F8FAFC]">
-                  RADAR // FIN-{companies.length}
+                <Radio className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#F59E0B]" />
+                <span className="font-semibold text-[#1E3A8A] dark:text-[#F8FAFC]">
+                  SEURANNASSA {companies.length} TYÖNANTAJAA
                 </span>
               </div>
 
               {/* Oikea yläkulma */}
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[#10B981] font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-[#15803D] dark:text-[#10B981] font-semibold">
                   <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10B981] opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10B981]" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#15803D] dark:bg-[#10B981] opacity-60" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#15803D] dark:bg-[#10B981]" />
                   </span>
                   LIVE
                 </span>
-                <span className="text-[#334155]">·</span>
-                <span className="text-[#94A3B8]">{relativeUpdateLabel}</span>
+                <span className="text-[#CBD5E1] dark:text-[#334155]">·</span>
+                <span className="text-[#475569] dark:text-[#94A3B8]">
+                  {relativeUpdateLabel}
+                </span>
               </div>
             </div>
 
@@ -327,8 +365,8 @@ export function RadarTopFive({
                     onClick={() => handleModeChange(btn.key)}
                     className={`shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       active
-                        ? "border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F8FAFC]"
-                        : "border-[#1E293B] bg-[#0B1120]/70 text-[#94A3B8] hover:border-[#334155] hover:text-[#F8FAFC]"
+                        ? "border-[#93C5FD] bg-[#EFF6FF] text-[#1E3A8A] dark:border-[#F59E0B]/60 dark:bg-[#F59E0B]/15 dark:text-[#F8FAFC]"
+                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0B1120]/70 dark:text-[#94A3B8] dark:hover:border-[#334155] dark:hover:text-[#F8FAFC]"
                     }`}
                   >
                     {btn.label}
@@ -352,21 +390,47 @@ export function RadarTopFive({
                 </clipPath>
 
                 <linearGradient
-                  id="amberSweepGrad"
+                  id="radarSweepGrad"
                   gradientUnits="userSpaceOnUse"
                   x1={CENTER}
                   y1={CENTER - OUTER_RADIUS}
                   x2={sweepEndX}
                   y2={sweepEndY}
                 >
-                  <stop offset="0%" stopColor="#F59E0B" stopOpacity="0" />
-                  <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.14" />
-                  <stop offset="100%" stopColor="#F97316" stopOpacity="0.35" />
+                  <stop
+                    offset="0%"
+                    style={{
+                      stopColor: "var(--radar-sweep-color)",
+                      stopOpacity: 0,
+                    }}
+                  />
+                  <stop
+                    offset="55%"
+                    style={{
+                      stopColor: "var(--radar-sweep-color)",
+                      stopOpacity: "var(--radar-sweep-mid-opacity)",
+                    }}
+                  />
+                  <stop
+                    offset="100%"
+                    style={{
+                      stopColor: "var(--radar-sweep-color)",
+                      stopOpacity: "var(--radar-sweep-end-opacity)",
+                    }}
+                  />
                 </linearGradient>
 
                 <radialGradient id="radarSurfaceGrad" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#151E32" stopOpacity="0.95" />
-                  <stop offset="100%" stopColor="#0B1120" stopOpacity="1" />
+                  <stop
+                    offset="0%"
+                    style={{ stopColor: "var(--radar-surface-inner)" }}
+                    stopOpacity="1"
+                  />
+                  <stop
+                    offset="100%"
+                    style={{ stopColor: "var(--radar-surface-outer)" }}
+                    stopOpacity="1"
+                  />
                 </radialGradient>
               </defs>
 
@@ -376,8 +440,8 @@ export function RadarTopFive({
                 cy={CENTER}
                 r={OUTER_RADIUS}
                 fill="url(#radarSurfaceGrad)"
-                stroke="#1E293B"
-                strokeWidth="1.5"
+                style={{ stroke: "var(--radar-outer-stroke)" }}
+                strokeWidth="1.25"
               />
 
               {/* Sisäruudukko ja pyörivä säde clipPathin sisällä */}
@@ -387,7 +451,7 @@ export function RadarTopFive({
                   cy={CENTER}
                   r={150}
                   fill="none"
-                  stroke="#1E293B"
+                  style={{ stroke: "var(--radar-ring)" }}
                   strokeWidth="1"
                   strokeDasharray="3 4"
                 />
@@ -396,7 +460,7 @@ export function RadarTopFive({
                   cy={CENTER}
                   r={108}
                   fill="none"
-                  stroke="#1E293B"
+                  style={{ stroke: "var(--radar-ring)" }}
                   strokeWidth="1"
                   strokeDasharray="3 4"
                 />
@@ -405,8 +469,8 @@ export function RadarTopFive({
                   cy={CENTER}
                   r={66}
                   fill="none"
-                  stroke="#EF4444"
-                  strokeOpacity="0.28"
+                  style={{ stroke: "var(--radar-critical-ring)" }}
+                  strokeOpacity="0.65"
                   strokeWidth="1"
                 />
 
@@ -415,7 +479,7 @@ export function RadarTopFive({
                   y1={CENTER - OUTER_RADIUS}
                   x2={CENTER}
                   y2={CENTER + OUTER_RADIUS}
-                  stroke="#1E293B"
+                  style={{ stroke: "var(--radar-axis)" }}
                   strokeWidth="1"
                 />
                 <line
@@ -423,7 +487,7 @@ export function RadarTopFive({
                   y1={CENTER}
                   x2={CENTER + OUTER_RADIUS}
                   y2={CENTER}
-                  stroke="#1E293B"
+                  style={{ stroke: "var(--radar-axis)" }}
                   strokeWidth="1"
                 />
 
@@ -439,47 +503,56 @@ export function RadarTopFive({
                   />
                   <path
                     d={`M ${CENTER} ${CENTER} L ${CENTER} ${CENTER - OUTER_RADIUS} A ${OUTER_RADIUS} ${OUTER_RADIUS} 0 0 1 ${sweepEndX} ${sweepEndY} Z`}
-                    fill="url(#amberSweepGrad)"
+                    fill="url(#radarSweepGrad)"
                   />
                   <line
                     x1={CENTER}
                     y1={CENTER}
                     x2={sweepEndX}
                     y2={sweepEndY}
-                    stroke="#F59E0B"
-                    strokeOpacity="0.82"
-                    strokeWidth="2"
+                    style={{
+                      stroke: "var(--radar-sweep-color)",
+                      strokeOpacity: "var(--radar-sweep-line-opacity)",
+                    }}
+                    strokeWidth="1.5"
                   />
                 </g>
               </g>
 
               {/* Keskipiste */}
-              <circle cx={CENTER} cy={CENTER} r="3.5" fill="#F59E0B" />
+              <circle
+                cx={CENTER}
+                cy={CENTER}
+                r="3.5"
+                style={{ fill: "var(--radar-center-fill)" }}
+              />
               <circle
                 cx={CENTER}
                 cy={CENTER}
                 r="8"
                 fill="none"
-                stroke="#F59E0B"
-                strokeOpacity="0.32"
+                style={{
+                  stroke: "var(--radar-center-fill)",
+                  strokeOpacity: "var(--radar-center-ring-opacity)",
+                }}
                 strokeWidth="1"
               />
 
               {/* Hillityt asteikkotekstit pystyakselin alaosassa (vapaa vyöhyke 90°) */}
-              <g opacity="0.4" className="pointer-events-none">
+              <g opacity="0.65" className="pointer-events-none">
                 <text
                   x={CENTER + 5}
                   y={CENTER + 150 - 4}
-                  fill="#94A3B8"
+                  style={{ fill: "var(--radar-scale-text)" }}
                   fontSize="10"
                   fontFamily="monospace"
                 >
-                  30°
+                  40°
                 </text>
                 <text
                   x={CENTER + 5}
                   y={CENTER + 108 - 4}
-                  fill="#94A3B8"
+                  style={{ fill: "var(--radar-scale-text)" }}
                   fontSize="10"
                   fontFamily="monospace"
                 >
@@ -488,7 +561,7 @@ export function RadarTopFive({
                 <text
                   x={CENTER + 5}
                   y={CENTER + 66 - 4}
-                  fill="#94A3B8"
+                  style={{ fill: "var(--radar-scale-text)" }}
                   fontSize="10"
                   fontFamily="monospace"
                 >
@@ -520,6 +593,7 @@ export function RadarTopFive({
                 return (
                   <g
                     key={company.id}
+                    aria-label={`${company.name} (${company.current_temp}°)`}
                     onClick={() => {
                       setLockedIndex(index);
                       onSelectCompany(company);
@@ -532,85 +606,125 @@ export function RadarTopFive({
                         "transform 550ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }}
                   >
-                    <title>
-                      {company.name} ({company.current_temp}°)
-                    </title>
-                    {/* Pehmeä hehkukehä (r + 8) jokaisen pisteen ympärillä */}
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={haloR}
-                      fill={style.hex}
-                      fillOpacity={isLocked ? 0.32 : 0.22}
-                    />
+                    {/* ============================================================
+                        VAALEA PÄIVÄ-TILA: murretut mattapisteet ilman neonhehkua
+                       ============================================================ */}
+                    <g className="dark:hidden">
+                      {isLocked && (
+                        <g className="pointer-events-none">
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r={14}
+                            fill="none"
+                            stroke="#93C5FD"
+                            strokeWidth="1.25"
+                            strokeDasharray="3 3"
+                          />
+                          <path
+                            d="M -17 -12 L -17 -17 L -12 -17 M 12 -17 L 17 -17 L 17 -12 M 17 12 L 17 17 L 12 17 M -12 17 L -17 17 L -17 12"
+                            fill="none"
+                            stroke="#1E3A8A"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
 
-                    {/* Laajeneva sonar-ping -rengas */}
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={dotR}
-                      fill="none"
-                      stroke={style.hex}
-                      strokeWidth={isLocked ? "2" : "1.4"}
-                      opacity="0.65"
-                    >
-                      <animate
-                        attributeName="r"
-                        from={String(dotR)}
-                        to={String(dotR + (isLocked ? 26 : 16))}
-                        dur={isLocked ? "2.1s" : `${2.7 + index * 0.25}s`}
-                        repeatCount="indefinite"
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={9}
+                        fill={getLightMatteDotHex(
+                          company.current_temp,
+                          company.is_yt_concluded
+                        )}
+                        stroke="#FFFFFF"
+                        strokeWidth="2"
                       />
-                      <animate
-                        attributeName="opacity"
-                        from={isLocked ? "0.8" : "0.45"}
-                        to="0"
-                        dur={isLocked ? "2.1s" : `${2.7 + index * 0.25}s`}
-                        repeatCount="indefinite"
+                    </g>
+
+                    {/* ============================================================
+                        ALKUPERÄINEN TUMMA YÖ-TILA: täysin ennallaan
+                       ============================================================ */}
+                    <g className="hidden dark:block">
+                      {/* Pehmeä hehkukehä (r + 8) */}
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={haloR}
+                        fill={style.darkHex}
+                        fillOpacity={isLocked ? 0.32 : 0.22}
                       />
-                    </circle>
 
-                    {/* Valitun kohteen näkyvä tähtäinkehys (target lock) */}
-                    {isLocked && (
-                      <g className="pointer-events-none">
-                        <circle
-                          cx="0"
-                          cy="0"
-                          r={lockR - 3}
-                          fill="none"
-                          stroke="#F8FAFC"
-                          strokeOpacity="0.55"
-                          strokeWidth="1.2"
-                          strokeDasharray="4 3"
+                      {/* Laajeneva sonar-ping -rengas */}
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={dotR}
+                        fill="none"
+                        stroke={style.darkHex}
+                        strokeWidth={isLocked ? "2" : "1.4"}
+                        opacity="0.65"
+                      >
+                        <animate
+                          attributeName="r"
+                          from={String(dotR)}
+                          to={String(dotR + (isLocked ? 26 : 16))}
+                          dur={isLocked ? "2.1s" : `${2.7 + index * 0.25}s`}
+                          repeatCount="indefinite"
                         />
-                        <path
-                          d={`M ${-lockR} ${-lockR + bracketArm} L ${-lockR} ${-lockR} L ${-lockR + bracketArm} ${-lockR} M ${lockR - bracketArm} ${-lockR} L ${lockR} ${-lockR} L ${lockR} ${-lockR + bracketArm} M ${lockR} ${lockR - bracketArm} L ${lockR} ${lockR} L ${lockR - bracketArm} ${lockR} M ${-lockR + bracketArm} ${lockR} L ${-lockR} ${lockR} L ${-lockR} ${lockR - bracketArm}`}
-                          fill="none"
-                          stroke="#F59E0B"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
+                        <animate
+                          attributeName="opacity"
+                          from={isLocked ? "0.8" : "0.45"}
+                          to="0"
+                          dur={isLocked ? "2.1s" : `${2.7 + index * 0.25}s`}
+                          repeatCount="indefinite"
                         />
-                      </g>
-                    )}
+                      </circle>
 
-                    {/* Ytimen piste */}
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={dotR}
-                      fill={style.hex}
-                      stroke="#0B1120"
-                      strokeWidth="2.2"
-                    />
-                    {/* Hienovarainen sisävalo pisteen ytimessä */}
-                    <circle
-                      cx={-dotR * 0.28}
-                      cy={-dotR * 0.28}
-                      r={Math.max(2.5, dotR * 0.28)}
-                      fill="#FFFFFF"
-                      fillOpacity="0.35"
-                      className="pointer-events-none"
-                    />
+                      {/* Valitun kohteen näkyvä tähtäinkehys (target lock) */}
+                      {isLocked && (
+                        <g className="pointer-events-none">
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r={lockR - 3}
+                            fill="none"
+                            stroke="#F8FAFC"
+                            strokeOpacity="0.55"
+                            strokeWidth="1.2"
+                            strokeDasharray="4 3"
+                          />
+                          <path
+                            d={`M ${-lockR} ${-lockR + bracketArm} L ${-lockR} ${-lockR} L ${-lockR + bracketArm} ${-lockR} M ${lockR - bracketArm} ${-lockR} L ${lockR} ${-lockR} L ${lockR} ${-lockR + bracketArm} M ${lockR} ${lockR - bracketArm} L ${lockR} ${lockR} L ${lockR - bracketArm} ${lockR} M ${-lockR + bracketArm} ${lockR} L ${-lockR} ${lockR} L ${-lockR} ${lockR - bracketArm}`}
+                            fill="none"
+                            stroke="#F59E0B"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
+
+                      {/* Ytimen piste */}
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={dotR}
+                        fill={style.darkHex}
+                        stroke="#0B1120"
+                        strokeWidth="2.2"
+                      />
+                      {/* Hienovarainen sisävalo pisteen ytimessä */}
+                      <circle
+                        cx={-dotR * 0.28}
+                        cy={-dotR * 0.28}
+                        r={Math.max(2.5, dotR * 0.28)}
+                        fill="#FFFFFF"
+                        fillOpacity="0.35"
+                        className="pointer-events-none"
+                      />
+                    </g>
                   </g>
                 );
               })}
@@ -628,7 +742,7 @@ export function RadarTopFive({
                 const dotR = Math.min(14, getTargetDotRadius(company.current_temp));
                 const isLocked = lockedCompany?.id === company.id;
                 const shortLabel = getShortName(company.name);
-                const badgeFill = getFilledBadgeFill(
+                const pillBadgeClasses = getRadarPillBadgeClasses(
                   company.current_temp,
                   company.is_yt_concluded
                 );
@@ -667,24 +781,26 @@ export function RadarTopFive({
                       left: `${((pillX / VIEWBOX_SIZE) * 100).toFixed(2)}%`,
                       top: `${((pillY / VIEWBOX_SIZE) * 100).toFixed(2)}%`,
                     }}
-                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full border bg-[#0B1120]/95 pl-2.5 pr-1.5 py-0.5 shadow-lg shadow-black/60 transition-all duration-300 cursor-pointer whitespace-nowrap ${
+                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 rounded-full border pl-2.5 pr-1.5 py-0.5 shadow-none dark:shadow-lg dark:shadow-black/60 transition-all duration-300 cursor-pointer whitespace-nowrap ${
                       isLocked
-                        ? "z-20 border-[#F59E0B]/70 ring-1 ring-[#F59E0B]/40 scale-[1.04]"
-                        : "z-10 border-[#334155]/90 hover:z-20 hover:border-[#475569]"
+                        ? "z-20 border-[#93C5FD] bg-[#EFF6FF] dark:border-[#F59E0B]/70 dark:bg-[#0B1120]/95 scale-[1.03]"
+                        : "z-10 border-[#CBD5E1] bg-[#FFFFFF] hover:z-20 hover:border-[#94A3B8] dark:border-[#334155]/90 dark:bg-[#0B1120]/95 dark:hover:border-[#475569]"
                     }`}
                   >
                     <span
                       title={company.name}
-                      className="max-w-[115px] truncate text-[11px] sm:text-xs font-semibold text-[#F8FAFC] leading-tight"
+                      className="max-w-[115px] truncate text-[11px] sm:text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] leading-tight"
                     >
                       {shortLabel}
                     </span>
-                    <span className="text-[#475569] text-[10px]" aria-hidden="true">
+                    <span
+                      className="text-[#94A3B8] dark:text-[#475569] text-[10px]"
+                      aria-hidden="true"
+                    >
                       ·
                     </span>
                     <span
-                      style={{ backgroundColor: badgeFill }}
-                      className="inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold leading-none text-white tabular-nums"
+                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold leading-none tabular-nums ${pillBadgeClasses}`}
                     >
                       {company.current_temp}°
                     </span>
@@ -694,22 +810,22 @@ export function RadarTopFive({
             </div>
           </div>
 
-          {/* ALAREUNAN 2 HUD-NURKKAA: Vasen alakulma + Oikea alakulma */}
-          <div className="z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#1E293B]/80 pt-2.5 text-[11px] font-mono">
+          {/* ALAREUNAN TILASTORIVI */}
+          <div className="z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] dark:border-[#1E293B]/80 pt-2.5 text-[11px] font-mono">
             {/* Vasen alakulma */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#475569] dark:text-[#94A3B8]">
               <span>
                 AKTIIVISIA:{" "}
-                <strong className="text-[#F8FAFC] tabular-nums">
+                <strong className="text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                   {telemetry.activeCount} / {companies.length}
                 </strong>
               </span>
               {telemetry.hottestIndustry && (
                 <>
-                  <span className="text-[#334155]">·</span>
+                  <span className="text-[#CBD5E1] dark:text-[#334155]">·</span>
                   <span>
                     KUUMIN:{" "}
-                    <strong className="text-[#F59E0B]">
+                    <strong className="text-[#1E3A8A] dark:text-[#F59E0B]">
                       {telemetry.hottestIndustry.industry}
                     </strong>
                   </span>
@@ -718,17 +834,17 @@ export function RadarTopFive({
             </div>
 
             {/* Oikea alakulma */}
-            <div className="flex items-center gap-2 text-[#94A3B8] tabular-nums">
+            <div className="flex items-center gap-2 text-[#475569] dark:text-[#94A3B8] tabular-nums">
               <span>
                 KRIITTISET ≥80°:{" "}
-                <strong className="text-[#EF4444]">
+                <strong className="text-[#B91C1C] dark:text-[#EF4444]">
                   {telemetry.criticalCount}
                 </strong>
               </span>
-              <span className="text-[#334155]">·</span>
+              <span className="text-[#CBD5E1] dark:text-[#334155]">·</span>
               <span>
                 KORKEAT ≥60°:{" "}
-                <strong className="text-[#F97316]">
+                <strong className="text-[#C2410C] dark:text-[#F97316]">
                   {telemetry.highCount}
                 </strong>
               </span>
@@ -737,14 +853,14 @@ export function RadarTopFive({
         </div>
 
         {/* ============================================================
-            OIKEA PALSTA: LUKITTU KOHDE + TIIVIS TOP 5 PIKALISTA (1:1 korkeus)
+            OIKEA PALSTA: VALITTU TYÖNANTAJAKORTTI + TOP 5 PIKALISTA
            ============================================================ */}
-        <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] flex flex-col justify-between overflow-hidden shadow-xl shadow-black/25">
-          {/* YLÄOSA: Kompakti "LUKITTU KOHDE" -kortti + 6s automaattikierto */}
+        <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] flex flex-col justify-between overflow-hidden shadow-sm dark:shadow-xl dark:shadow-black/25">
+          {/* YLÄOSA: Kompakti "VALITTU TYÖNANTAJAKORTTI" */}
           {lockedCompany && (
-            <div className="relative border-b border-[#1E293B] bg-[#0B1120]/40 p-4 sm:p-5">
-              {/* 6s skannauskierron etenemispalkki */}
-              <div className="absolute inset-x-0 top-0 h-[2px] bg-[#1E293B] overflow-hidden">
+            <div className="relative border-b border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120]/40 p-4 sm:p-5">
+              {/* 6s seurannan etenemispalkki */}
+              <div className="absolute inset-x-0 top-0 h-[2px] bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
                 {!isAutoCyclePaused ? (
                   <motion.div
                     key={`${radarMode}-${lockedCompany.id}`}
@@ -754,27 +870,22 @@ export function RadarTopFive({
                       duration: AUTO_CYCLE_MS / 1000,
                       ease: "linear",
                     }}
-                    className="h-full bg-[#F59E0B]"
+                    className="h-full bg-[#1E3A8A] dark:bg-[#F59E0B]"
                   />
                 ) : (
-                  <div className="h-full w-full bg-[#F59E0B]/35" />
+                  <div className="h-full w-full bg-[#93C5FD] dark:bg-[#F59E0B]/35" />
                 )}
               </div>
 
               <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest mb-2.5">
-                <span className="inline-flex items-center gap-1.5 text-[#F59E0B]">
+                <span className="inline-flex items-center gap-1.5 text-[#1E3A8A] dark:text-[#F59E0B] font-semibold">
                   <Crosshair className="h-3 w-3" />
-                  Lukittu kohde
+                  Valittu työnantajakortti
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#64748B]">
-                  {isAutoCyclePaused ? (
-                    <>
-                      <Pause className="h-2.5 w-2.5" />
-                      Pysäytetty
-                    </>
-                  ) : (
-                    "Auto 6s"
-                  )}
+                <span className="inline-flex items-center gap-1 text-[#475569] dark:text-[#64748B]">
+                  {isAutoCyclePaused
+                    ? "Klikkaa lukitaksesi"
+                    : "Automaattinen seuranta"}
                 </span>
               </div>
 
@@ -804,11 +915,11 @@ export function RadarTopFive({
                           <div className="min-w-0">
                             <h3
                               title={lockedCompany.name}
-                              className="font-semibold text-lg text-[#F8FAFC] leading-tight truncate"
+                              className="font-semibold text-lg text-[#0F172A] dark:text-[#F8FAFC] leading-tight truncate"
                             >
                               {lockedCompany.name}
                             </h3>
-                            <p className="mt-0.5 text-xs text-[#94A3B8] truncate">
+                            <p className="mt-0.5 text-xs text-[#475569] dark:text-[#94A3B8] truncate">
                               {lockedCompany.industry}
                             </p>
                           </div>
@@ -820,7 +931,7 @@ export function RadarTopFive({
                               {lockedCompany.current_temp}°
                             </span>
                             {lockedCompany.temp_delta_24h !== 0 && (
-                              <span className="mt-1 font-mono text-[10px] text-[#94A3B8] tabular-nums">
+                              <span className="mt-1 font-mono text-[10px] text-[#475569] dark:text-[#94A3B8] tabular-nums">
                                 {formatTempChange(lockedCompany.temp_delta_24h)}{" "}
                                 24h
                               </span>
@@ -837,14 +948,14 @@ export function RadarTopFive({
                             </span>
                           )}
                           {lockedCompany.latest_source_name && (
-                            <span className="rounded border border-[#1E293B] bg-[#0B1120] px-2 py-0.5 text-[#94A3B8]">
+                            <span className="rounded border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#0B1120] px-2 py-0.5 text-[#475569] dark:text-[#94A3B8]">
                               {lockedCompany.latest_source_name}
                             </span>
                           )}
                         </div>
 
-                        {/* 2 rivin AI-tiivistelmä */}
-                        <p className="text-xs leading-relaxed text-[#94A3B8] line-clamp-2 min-h-[2.45rem]">
+                        {/* 2 rivin tiivistelmä */}
+                        <p className="text-xs leading-relaxed text-[#475569] dark:text-[#94A3B8] line-clamp-2 min-h-[2.45rem]">
                           {lockedCompany.latest_summary ??
                             "Ei tuoretta uutistiivistelmää. Seuraamme julkisia tiedotteita reaaliajassa."}
                         </p>
@@ -852,7 +963,7 @@ export function RadarTopFive({
                         <button
                           type="button"
                           onClick={() => onSelectCompany(lockedCompany)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#F59E0B]/45 bg-[#F59E0B]/12 hover:bg-[#F59E0B]/22 px-3.5 py-2 text-xs font-semibold text-[#F59E0B] transition-colors"
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F172A] bg-[#0F172A] hover:bg-[#1E293B] text-[#FFFFFF] dark:border-[#F59E0B]/45 dark:bg-[#F59E0B]/15 dark:hover:bg-[#F59E0B]/25 dark:text-[#F59E0B] px-3.5 py-2 text-xs font-semibold transition-colors"
                         >
                           Avaa tiedot
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -867,7 +978,7 @@ export function RadarTopFive({
 
           {/* ALAOSA: Tiivis TOP 5 PIKALISTA (kompaktit rivit 1:1 korkeudelle) */}
           <div className="p-4 flex-1 flex flex-col justify-between">
-            <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[#94A3B8]">
+            <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#94A3B8]">
               <span>
                 {radarMode === "all"
                   ? "Top 5 pikalista"
@@ -893,17 +1004,17 @@ export function RadarTopFive({
                       onSelectCompany(company);
                     }}
                     onMouseEnter={() => setLockedIndex(index)}
-                    className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                    className={`w-full flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors ${
                       isLocked
-                        ? "bg-[#1E293B]/85 ring-1 ring-[#F59E0B]/45"
-                        : "bg-[#0B1120]/40 hover:bg-[#1E293B]/50"
+                        ? "bg-[#EFF6FF] border-[#93C5FD] dark:bg-[#1E293B]/85 dark:border-[#F59E0B]/45"
+                        : "bg-[#F8FAFC] border-transparent hover:bg-[#F1F5F9] dark:bg-[#0B1120]/40 dark:hover:bg-[#1E293B]/50"
                     }`}
                   >
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold ${
                         isLocked
-                          ? "bg-[#F59E0B]/20 text-[#F59E0B]"
-                          : "bg-[#0B1120] text-[#94A3B8]"
+                          ? "bg-[#DBEAFE] text-[#1E3A8A] dark:bg-[#F59E0B]/20 dark:text-[#F59E0B]"
+                          : "bg-[#FFFFFF] border border-[#E2E8F0] text-[#475569] dark:bg-[#0B1120] dark:border-transparent dark:text-[#94A3B8]"
                       }`}
                     >
                       {index + 1}
@@ -913,23 +1024,26 @@ export function RadarTopFive({
                       <div className="flex items-center justify-between gap-2">
                         <span
                           title={company.name}
-                          className="truncate text-xs sm:text-sm font-medium text-[#F8FAFC]"
+                          className="truncate text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC]"
                         >
                           {getShortName(company.name)}
                         </span>
                         <span
                           className="shrink-0 font-mono text-xs sm:text-sm font-bold tabular-nums"
-                          style={{ color: style.hex }}
+                          style={{ color: style.cssColor }}
                         >
                           {company.current_temp}°
                         </span>
                       </div>
-                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#0B1120]">
+                      <div className="mt-1 h-[4px] w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#0B1120]">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
                             width: `${company.current_temp}%`,
-                            backgroundColor: style.hex,
+                            backgroundColor: getTopListBarFill(
+                              company.current_temp,
+                              company.is_yt_concluded
+                            ),
                           }}
                         />
                       </div>

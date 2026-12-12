@@ -103,7 +103,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Takaisin YT-tutkaan
@@ -111,7 +111,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
 
           <Link
             href="/oikaisu"
-            className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8] hover:text-[#F8FAFC] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] transition-colors"
           >
             <ShieldAlert className="h-3.5 w-3.5" />
             Havaitsitko virheen? Tee oikaisupyyntö
@@ -119,33 +119,33 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
         </div>
 
         {/* Yrityksen otsikkokortti */}
-        <section className="rounded-2xl border border-[#1E293B] bg-[#151E32] p-6">
+        <section className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-6 shadow-sm dark:shadow-none">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1E293B] bg-[#0B1120] px-2.5 py-1 text-[#94A3B8]">
-                  <Building2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[#475569] dark:border-[#1E293B] dark:bg-[#0B1120] dark:text-[#94A3B8]">
+                  <Building2 className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
                   {company.industry}
                 </span>
-                <span className="font-mono text-[#94A3B8] rounded-md border border-[#1E293B] bg-[#0B1120] px-2.5 py-1">
+                <span className="font-mono text-[#475569] rounded-md border border-[#E2E8F0] bg-[#F8FAFC] dark:text-[#94A3B8] dark:border-[#1E293B] dark:bg-[#0B1120] px-2.5 py-1">
                   Y-tunnus: {company.business_id}
                 </span>
                 {company.employee_count_band && (
-                  <span className="font-mono text-[#94A3B8] rounded-md border border-[#1E293B] bg-[#0B1120] px-2.5 py-1">
+                  <span className="font-mono text-[#475569] rounded-md border border-[#E2E8F0] bg-[#F8FAFC] dark:text-[#94A3B8] dark:border-[#1E293B] dark:bg-[#0B1120] px-2.5 py-1">
                     Henkilöstö: {company.employee_count_band}
                   </span>
                 )}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#F8FAFC]">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
                 {company.name}
               </h1>
 
               {company.aliases.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#94A3B8]">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                   <Tag className="h-3.5 w-3.5 shrink-0" />
                   <span>Tunnetaan myös:</span>
-                  <span className="text-[#F8FAFC]/80">
+                  <span className="text-[#0F172A]/80 dark:text-[#F8FAFC]/80">
                     {company.aliases.join(", ")}
                   </span>
                 </div>
@@ -153,27 +153,27 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 shrink-0">
-              <div className="rounded-xl border border-[#1E293B] bg-[#0B1120] px-3 py-2.5 text-center">
-                <div className="text-[10px] font-mono uppercase text-[#94A3B8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120] px-3 py-2.5 text-center">
+                <div className="text-[10px] font-mono uppercase text-[#475569] dark:text-[#94A3B8]">
                   30 pv
                 </div>
-                <div className="mt-0.5 font-mono text-lg font-bold text-[#F8FAFC] tabular-nums">
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                   {company.temp_30d}°
                 </div>
               </div>
-              <div className="rounded-xl border border-[#1E293B] bg-[#0B1120] px-3 py-2.5 text-center">
-                <div className="text-[10px] font-mono uppercase text-[#94A3B8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120] px-3 py-2.5 text-center">
+                <div className="text-[10px] font-mono uppercase text-[#475569] dark:text-[#94A3B8]">
                   6 kk
                 </div>
-                <div className="mt-0.5 font-mono text-lg font-bold text-[#F8FAFC] tabular-nums">
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                   {company.temp_6m}°
                 </div>
               </div>
-              <div className="rounded-xl border border-[#1E293B] bg-[#0B1120] px-3 py-2.5 text-center">
-                <div className="text-[10px] font-mono uppercase text-[#94A3B8]">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#0B1120] px-3 py-2.5 text-center">
+                <div className="text-[10px] font-mono uppercase text-[#475569] dark:text-[#94A3B8]">
                   12 kk
                 </div>
-                <div className="mt-0.5 font-mono text-lg font-bold text-[#F8FAFC] tabular-nums">
+                <div className="mt-0.5 font-mono text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                   {company.temp_12m}°
                 </div>
               </div>
@@ -221,22 +221,22 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
             />
 
             {/* Hillitty paikkamerkki-kortti kumppanille (työttömyyskassa / uravinkit) */}
-            <div className="rounded-xl border border-[#1E293B] bg-[#151E32]/75 p-5 space-y-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32]/75 p-5 space-y-3 shadow-sm dark:shadow-none">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#94A3B8]">
-                  <Briefcase className="h-3.5 w-3.5 text-[#10B981]" />
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
+                  <Briefcase className="h-3.5 w-3.5 text-[#059669] dark:text-[#10B981]" />
                   Yhteistyökumppani
                 </span>
-                <span className="rounded bg-[#0B1120] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
+                <span className="rounded bg-[#F8FAFC] border border-[#E2E8F0] dark:bg-[#0B1120] dark:border-transparent px-1.5 py-0.5 font-mono text-[10px] text-[#64748B] dark:text-[#94A3B8]">
                   Ilmoitus
                 </span>
               </div>
 
-              <h3 className="text-sm font-semibold text-[#F8FAFC]">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                 Varmista ansioturvasi ennen muutostilanteita
               </h3>
 
-              <p className="text-xs leading-relaxed text-[#94A3B8]">
+              <p className="text-xs leading-relaxed text-[#475569] dark:text-[#94A3B8]">
                 Tarkista työttömyyskassan jäsenyys, työssäoloehto sekä
                 CV- ja uraneuvontapalvelut hyvissä ajoin. Tämä paikka on varattu
                 YT-tutka.fi:n työelämä- ja kassakumppanille.
@@ -245,7 +245,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
               <div className="pt-1">
                 <Link
                   href="/oikaisu"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#10B981] hover:text-[#34D399] transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#059669] hover:text-[#047857] dark:text-[#10B981] dark:hover:text-[#34D399] transition-colors"
                 >
                   Kysy kumppanuudesta tai tutustu uravinkkeihin
                   <ExternalLink className="h-3.5 w-3.5" />

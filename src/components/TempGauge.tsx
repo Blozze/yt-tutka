@@ -26,9 +26,9 @@ export function TempGauge({
   const strokeDashoffset = circumference * (1 - clamped / 100);
 
   return (
-    <div className="rounded-2xl border border-[#1E293B] bg-[#151E32] p-6 flex flex-col justify-between gap-4">
+    <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-6 flex flex-col justify-between gap-4 shadow-sm dark:shadow-none">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-mono uppercase tracking-wider text-[#94A3B8]">
+        <span className="text-xs font-mono uppercase tracking-wider text-[#475569] dark:text-[#94A3B8]">
           YT-lämpömittari
         </span>
         <span
@@ -45,7 +45,7 @@ export function TempGauge({
           <path
             d="M 26 112 A 84 84 0 0 1 194 112"
             fill="none"
-            stroke="#0B1120"
+            style={{ stroke: "var(--bg-inset)" }}
             strokeWidth="14"
             strokeLinecap="round"
           />
@@ -53,16 +53,16 @@ export function TempGauge({
           <path
             d="M 26 112 A 84 84 0 0 1 194 112"
             fill="none"
-            stroke="#1E293B"
+            style={{ stroke: "var(--border-subtle)" }}
             strokeWidth="14"
             strokeLinecap="round"
-            strokeOpacity="0.45"
+            strokeOpacity="0.8"
           />
           {/* Animoitu arvo-kaari */}
           <motion.path
             d="M 26 112 A 84 84 0 0 1 194 112"
             fill="none"
-            stroke={style.hex}
+            stroke={style.cssColor}
             strokeWidth="14"
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -101,7 +101,7 @@ export function TempGauge({
         <div className="absolute inset-x-0 bottom-2 flex flex-col items-center">
           <span
             className="font-mono text-5xl font-bold tabular-nums leading-none"
-            style={{ color: style.hex }}
+            style={{ color: style.cssColor }}
           >
             {clamped}°
           </span>
@@ -126,7 +126,7 @@ export function TempGauge({
         </div>
       </div>
 
-      <p className="text-center text-xs text-[#94A3B8] border-t border-[#1E293B] pt-3">
+      <p className="text-center text-xs text-[#475569] dark:text-[#94A3B8] border-t border-[#E2E8F0] dark:border-[#1E293B] pt-3">
         {style.label}
       </p>
     </div>

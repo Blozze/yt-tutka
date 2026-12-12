@@ -58,9 +58,10 @@ export default function RootLayout({
   return (
     <html
       lang="fi"
-      className={`${inter.variable} ${jetbrainsMono.variable} dark bg-[#0B1120] text-[#F8FAFC]`}
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable} bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F8FAFC]`}
     >
-      <body className="min-h-screen bg-[#0B1120] text-[#F8FAFC] font-sans antialiased terminal-grid-bg flex flex-col">
+      <body className="min-h-screen bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F8FAFC] font-sans antialiased terminal-grid-bg flex flex-col">
         {children}
         <Script
           src="https://cloud.umami.is/script.js"
