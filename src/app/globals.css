@@ -16,6 +16,12 @@
   --temp-red: #991b1b;
   --temp-concluded: #475569;
 
+  /* Makrograafin ja aikajanan talousmediavärit (Vaalea Päivä-tila — ei neonhehkua) */
+  --chart-macro-avg: #1e3a8a;
+  --chart-macro-elevated: #c2410c;
+  --chart-macro-critical: #991b1b;
+  --chart-dot-stroke: #ffffff;
+
   /* Top 5 -pikalistan palkkivärit (Vaalea: pehmennetty 85% opasiteetti) */
   --top-bar-red: rgba(153, 27, 27, 0.88);
   --top-bar-orange: rgba(194, 65, 12, 0.88);
@@ -113,6 +119,12 @@
   --temp-orange: #f97316;
   --temp-red: #ef4444;
   --temp-concluded: #64748b;
+
+  /* Makrograafin ja aikajanan värit (Tumma Yö-tila) */
+  --chart-macro-avg: #38bdf8;
+  --chart-macro-elevated: #f97316;
+  --chart-macro-critical: #ef4444;
+  --chart-dot-stroke: #0b1120;
 
   /* Top 5 -pikalistan palkkivärit (Alkuperäinen Tumma Yö-tila ennallaan) */
   --top-bar-red: #ef4444;

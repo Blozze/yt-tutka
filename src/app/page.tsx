@@ -1,4 +1,4 @@
-import { getAllCompanies, getRecentSignals } from "@/lib/data";
+import { getAllCompanies, getMacroHistory, getRecentSignals } from "@/lib/data";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { HomeDashboard } from "@/components/HomeDashboard";
@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const { companies, isDemoMode } = await getAllCompanies();
-  const recentSignals = await getRecentSignals(companies, 10);
+  const [recentSignals, macroHistory] = await Promise.all([
+    getRecentSignals(companies, 10),
+    getMacroHistory(companies),
+  ]);
   const lastUpdatedIso =
     recentSignals[0]?.created_at ??
     recentSignals[0]?.published_at ??
@@ -125,8 +128,12 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 3 & 4. Tilannekuva / Tutkan kuumin viisikko + Suomen YT-lämpökartta */}
-        <HomeDashboard companies={companies} lastUpdatedIso={lastUpdatedIso} />
+        {/* 3, 4 & 5. Tilannekuva / Tutkan kuumin viisikko + Suomen YT-tilanne ja kehitys + Lämpökartta */}
+        <HomeDashboard
+          companies={companies}
+          macroHistory={macroHistory}
+          lastUpdatedIso={lastUpdatedIso}
+        />
 
         {/* 5. Viimeisimmät signaalit -syöte */}
         <RecentSignalsFeed signals={recentSignals} />

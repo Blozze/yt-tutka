@@ -2,10 +2,13 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { SEED_COMPANIES, SEED_SIGNALS } from "@/lib/seed-data";
 import { getTempStyle } from "@/lib/temperature";
 import { applyPredictiveTempRules } from "@/lib/scoring";
+import { computeCompanyHistorySummary } from "@/lib/history";
 import type {
   Company,
+  CompanyHistoryResponse,
   CompanyWithMetrics,
   Industry,
+  MacroHistoryPoint,
   PulseSummary,
   Signal,
   TemperatureSnapshot,
@@ -711,5 +714,237 @@ export async function getCompanyBySlug(slug: string): Promise<{
       pulse: { vakaa: 10, kireaa: 8, saastokuuri: 5, total: 23 },
       isDemoMode: true,
     };
+  }
+}
+
+const BASELINE_TEMP = 10;
+
+function aggregateMacroSeries(
+  snapshots: Array<Pick<TemperatureSnapshot, "company_id" | "snapshot_date" | "temp">>,
+  companies: CompanyWithMetrics[]
+): MacroHistoryPoint[] {
+  const totalCompanies = Math.max(1, companies.length);
+  const byDate = new Map<string, Map<string, number>>();
+
+  for (const row of snapshots) {
+    const dateKey = String(row.snapshot_date).slice(0, 10);
+    if (!dateKey) continue;
+    let dayMap = byDate.get(dateKey);
+    if (!dayMap) {
+      dayMap = new Map<string, number>();
+      byDate.set(dateKey, dayMap);
+    }
+    dayMap.set(row.company_id, Number(row.temp));
+  }
+
+  const points: MacroHistoryPoint[] = [];
+  const sortedDates = Array.from(byDate.keys()).sort();
+
+  for (const date of sortedDates) {
+    const dayMap = byDate.get(date)!;
+    let sumTemp = 0;
+    let elevatedCount = 0;
+    let criticalCount = 0;
+
+    for (const temp of dayMap.values()) {
+      sumTemp += temp;
+      if (temp >= 60) elevatedCount += 1;
+      if (temp >= 80) criticalCount += 1;
+    }
+
+    const snapshotCount = dayMap.size;
+    const missingBaselineCount = Math.max(0, totalCompanies - snapshotCount);
+    const avgRaw =
+      (sumTemp + missingBaselineCount * BASELINE_TEMP) / totalCompanies;
+
+    points.push({
+      date,
+      avg_temp: Math.round(avgRaw * 10) / 10,
+      elevated_count: elevatedCount,
+      critical_count: criticalCount,
+      snapshot_count: snapshotCount,
+    });
+  }
+
+  // Varmista, että tämän päivän piste täsmää etusivun live-mittareihin (Keskilämpö, >=60°, >=80°)
+  if (companies.length > 0) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const liveSum = companies.reduce((sum, c) => sum + c.current_temp, 0);
+    const livePoint: MacroHistoryPoint = {
+      date: todayIso,
+      avg_temp: Math.round((liveSum / totalCompanies) * 10) / 10,
+      elevated_count: companies.filter((c) => c.current_temp >= 60).length,
+      critical_count: companies.filter((c) => c.current_temp >= 80).length,
+      snapshot_count: companies.filter((c) => c.current_temp > BASELINE_TEMP)
+        .length,
+    };
+
+    const existingTodayIdx = points.findIndex((p) => p.date === todayIso);
+    if (existingTodayIdx >= 0) {
+      points[existingTodayIdx] = livePoint;
+    } else {
+      points.push(livePoint);
+      points.sort((a, b) => a.date.localeCompare(b.date));
+    }
+  }
+
+  return points;
+}
+
+/**
+ * Hakee koko Suomen YT-tilanteen päiväkohtaisen aikasarjan `temperature_snapshots`-taulusta.
+ * Puuttuvat (ei-aktiiviset) seurantayhtiöt lasketaan perustasolla 10°, jotta keskilämpö
+ * täsmää etusivun Keskilämpö-mittariin.
+ */
+export async function getMacroHistory(
+  companies: CompanyWithMetrics[]
+): Promise<MacroHistoryPoint[]> {
+  if (companies.length === 0) return [];
+
+  const supabase = createServerSupabaseClient();
+  if (!supabase) {
+    const demo = buildDemoDataset();
+    const allDemoSnapshots: TemperatureSnapshot[] = [];
+    for (const list of demo.snapshotsBySlug.values()) {
+      allDemoSnapshots.push(...list);
+    }
+    return aggregateMacroSeries(allDemoSnapshots, companies);
+  }
+
+  try {
+    const PAGE_SIZE = 1000;
+    const MAX_PAGES = 20;
+    const allSnapshots: Array<
+      Pick<TemperatureSnapshot, "company_id" | "snapshot_date" | "temp">
+    > = [];
+
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      const { data, error } = await supabase
+        .from("temperature_snapshots")
+        .select(SNAPSHOT_SELECT)
+        .order("snapshot_date", { ascending: true })
+        .order("company_id", { ascending: true })
+        .range(from, to);
+
+      if (error || !data) {
+        break;
+      }
+
+      allSnapshots.push(
+        ...(data as Array<
+          Pick<TemperatureSnapshot, "company_id" | "snapshot_date" | "temp">
+        >)
+      );
+
+      if (data.length < PAGE_SIZE) {
+        break;
+      }
+    }
+
+    return aggregateMacroSeries(allSnapshots, companies);
+  } catch {
+    return aggregateMacroSeries([], companies);
+  }
+}
+
+/**
+ * Hakee yhden yrityksen täydellisen YT-historian (`signals` + `temperature_snapshots`)
+ * sekä syklisyysarvion yrityskorttia (modaalia) varten.
+ */
+export async function getCompanyHistoryBySlug(
+  slug: string
+): Promise<CompanyHistoryResponse | null> {
+  const supabase = createServerSupabaseClient();
+
+  if (!supabase) {
+    const demo = buildDemoDataset();
+    const company = demo.companies.find((c) => c.slug === slug);
+    if (!company) return null;
+    const signals = demo.signalsBySlug.get(slug) ?? [];
+    const snapshots = demo.snapshotsBySlug.get(slug) ?? [];
+    return {
+      company_id: company.id,
+      company_slug: company.slug,
+      signals,
+      snapshots,
+      summary: computeCompanyHistorySummary(
+        signals,
+        snapshots,
+        company.current_temp
+      ),
+    };
+  }
+
+  try {
+    const { data: companyData, error: companyError } = await supabase
+      .from("companies")
+      .select(COMPANY_SELECT)
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (companyError || !companyData) {
+      if (companyError) {
+        const demo = buildDemoDataset();
+        const demoCompany = demo.companies.find((c) => c.slug === slug);
+        if (demoCompany) {
+          const signals = demo.signalsBySlug.get(slug) ?? [];
+          const snapshots = demo.snapshotsBySlug.get(slug) ?? [];
+          return {
+            company_id: demoCompany.id,
+            company_slug: demoCompany.slug,
+            signals,
+            snapshots,
+            summary: computeCompanyHistorySummary(
+              signals,
+              snapshots,
+              demoCompany.current_temp
+            ),
+          };
+        }
+      }
+      return null;
+    }
+
+    const rawCompany = companyData as Company;
+
+    const [{ data: signalsData }, { data: snapshotsData }] = await Promise.all([
+      supabase
+        .from("signals")
+        .select(SIGNAL_SELECT)
+        .eq("company_id", rawCompany.id)
+        .order("published_at", { ascending: false })
+        .limit(200),
+      supabase
+        .from("temperature_snapshots")
+        .select(SNAPSHOT_SELECT)
+        .eq("company_id", rawCompany.id)
+        .order("snapshot_date", { ascending: true })
+        .limit(730),
+    ]);
+
+    const signals = (signalsData ?? []) as Signal[];
+    const snapshots = (snapshotsData ?? []) as TemperatureSnapshot[];
+
+    const predictive = applyPredictiveTempRules(
+      rawCompany.current_temp,
+      signals,
+      Date.now(),
+      rawCompany.status_label
+    );
+    const effectiveTemp = predictive.isConcluded
+      ? Math.min(predictive.temp, 45)
+      : predictive.temp;
+
+    return {
+      company_id: rawCompany.id,
+      company_slug: rawCompany.slug,
+      signals,
+      snapshots,
+      summary: computeCompanyHistorySummary(signals, snapshots, effectiveTemp),
+    };
+  } catch {
+    return null;
   }
 }

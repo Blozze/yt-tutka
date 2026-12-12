@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { CompanyWithMetrics, TimeframeKey } from "@/types/database";
 import { formatTempChange, getTempStyle } from "@/lib/temperature";
+import { CompanyHistorySection } from "@/components/CompanyHistorySection";
 import { PulseWidget } from "@/components/PulseWidget";
 
 interface CompanyQuickCardProps {
@@ -76,7 +77,7 @@ export function CompanyQuickCard({
             exit={{ opacity: 0, y: 36 }}
             transition={{ type: "spring", damping: 28, stiffness: 320 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] shadow-2xl shadow-slate-900/20 dark:shadow-black/75"
+            className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] shadow-2xl shadow-slate-900/20 dark:shadow-black/75"
           >
             {/* Mobiilin bottom sheet -vetokahva */}
             <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
@@ -203,6 +204,9 @@ export function CompanyQuickCard({
                         "Ei tuoreita muutosneuvottelu- tai säästösignaaleja julkisissa lähteissä. Tilanne arvioitu vakaaksi."}
                     </p>
                   </div>
+
+                  {/* YT-historia ja syklisyys (avainluvut + aikajanagraafi + tapahtumaloki) */}
+                  <CompanyHistorySection company={company} />
 
                   {/* 1-klikkauksen Pulssi-äänestys */}
                   <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] pt-4">

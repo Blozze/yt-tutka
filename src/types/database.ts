@@ -141,3 +141,30 @@ export interface CorrectionSubmission {
   signal_url?: string | null;
   message: string;
 }
+
+export interface MacroHistoryPoint {
+  date: string; // YYYY-MM-DD
+  avg_temp: number; // Koko seurantajoukon keskilämpö (1 desimaali)
+  elevated_count: number; // >= 60° työnantajien määrä
+  critical_count: number; // >= 80° työnantajien määrä
+  snapshot_count: number; // Aktiivisten snapshot-rivien määrä päivänä
+}
+
+export type CyclicityStatus = "recurring" | "single_spike" | "stable";
+
+export interface CompanyHistorySummary {
+  latest_signal_at: string | null;
+  signal_count: number;
+  peak_temp: number;
+  cyclicity_status: CyclicityStatus;
+  cyclicity_label: string;
+  distinct_risk_episodes: number;
+}
+
+export interface CompanyHistoryResponse {
+  company_id: string;
+  company_slug: string;
+  signals: Signal[];
+  snapshots: TemperatureSnapshot[];
+  summary: CompanyHistorySummary;
+}

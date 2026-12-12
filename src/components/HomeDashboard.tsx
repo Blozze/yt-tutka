@@ -1,22 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import type { CompanyWithMetrics, TimeframeKey } from "@/types/database";
+import type {
+  CompanyWithMetrics,
+  MacroHistoryPoint,
+  TimeframeKey,
+} from "@/types/database";
 import { RadarTopFive } from "@/components/RadarTopFive";
+import { MacroHistoryChart } from "@/components/MacroHistoryChart";
 import { HeatMap } from "@/components/HeatMap";
 import { CompanyQuickCard } from "@/components/CompanyQuickCard";
 
 interface HomeDashboardProps {
   companies: CompanyWithMetrics[];
+  macroHistory: MacroHistoryPoint[];
   lastUpdatedIso?: string | null;
 }
 
 /**
- * Yhdistää Tutka-aseman (Mission Control) ja Suomen YT-lämpökartan (Treemap + Bento)
- * saman yhteisen `CompanyQuickCard`-pikakortin alle.
+ * Yhdistää Tutka-aseman (Mission Control), Suomen YT-tilanteen makrograafin ja
+ * YT-lämpökartan (Treemap + Bento) saman yhteisen `CompanyQuickCard`-pikakortin alle.
  */
 export function HomeDashboard({
   companies,
+  macroHistory,
   lastUpdatedIso,
 }: HomeDashboardProps) {
   const [selectedCompany, setSelectedCompany] =
@@ -42,7 +49,13 @@ export function HomeDashboard({
         onSelectCompany={(company) => openQuickCard(company, "30d")}
       />
 
-      {/* 4. Suomen YT-lämpökartta (Desktop: Finviz Treemap, Mobiili/Kortit: Bento-seinä) */}
+      {/* 4. Suomen YT-tilanne ja kehitys — makrotason aikasarjagraafi */}
+      <MacroHistoryChart
+        points={macroHistory}
+        totalCompanies={companies.length}
+      />
+
+      {/* 5. Suomen YT-lämpökartta (Desktop: Finviz Treemap, Mobiili/Kortit: Bento-seinä) */}
       <HeatMap
         companies={companies}
         activeCompanyId={selectedCompany?.id ?? null}
