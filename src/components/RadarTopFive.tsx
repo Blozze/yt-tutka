@@ -6,7 +6,9 @@ import {
   Activity,
   ArrowRight,
   Crosshair,
+  Flame,
   Radio,
+  TrendingUp,
 } from "lucide-react";
 import type {
   CompanyWithMetrics,
@@ -21,6 +23,15 @@ interface RadarTopFiveProps {
   lastUpdatedIso?: string | null;
   onSelectCompany: (company: CompanyWithMetrics) => void;
 }
+
+type RadarTabKey = "early" | "critical";
+
+const TAB_DESCRIPTIONS: Record<RadarTabKey, string> = {
+  early:
+    "Yritykset, joissa näkyy tulosvaroituksia, rekrytointien hiipumista tai työpaikkapulssin nousua ennen virallisia muutosneuvotteluja.",
+  critical:
+    "Työnantajat, joilla on käynnissä olevia muutosneuvotteluja tai korkein välitön riskitaso.",
+};
 
 const VIEWBOX_SIZE = 440;
 const CENTER = 220;
@@ -78,6 +89,74 @@ function isConcludedCompany(company: CompanyWithMetrics): boolean {
     company.latest_event_type === "layoff_end" ||
     /päättyneet|päättynyt/i.test(company.status_label)
   );
+}
+
+function getRecentRise(company: CompanyWithMetrics): number {
+  return Math.max(company.temp_delta_24h, company.temp_delta_7d ?? 0);
+}
+
+function getRiseDisplay(
+  company: CompanyWithMetrics
+): { value: number; period: "24h" | "7pv" } | null {
+  const d24 = company.temp_delta_24h;
+  const d7 = company.temp_delta_7d ?? 0;
+  if (d24 > 0 && d24 >= d7) {
+    return { value: d24, period: "24h" };
+  }
+  if (d7 > 0) {
+    return { value: d7, period: "7pv" };
+  }
+  if (d24 !== 0) {
+    return { value: d24, period: "24h" };
+  }
+  if (d7 !== 0) {
+    return { value: d7, period: "7pv" };
+  }
+  return null;
+}
+
+function isEarlySignalCandidate(company: CompanyWithMetrics): boolean {
+  if (company.current_temp >= 80) return false;
+  if (company.current_temp >= 40) return true;
+  const rise = getRecentRise(company);
+  return (
+    rise >= 5 ||
+    (rise > 0 && (company.signal_count_30d > 0 || company.pulse_count > 0))
+  );
+}
+
+function compareEarlySignals(
+  a: CompanyWithMetrics,
+  b: CompanyWithMetrics
+): number {
+  const aInRange = a.current_temp >= 40 ? 1 : 0;
+  const bInRange = b.current_temp >= 40 ? 1 : 0;
+  const riseA = Math.max(0, getRecentRise(a));
+  const riseB = Math.max(0, getRecentRise(b));
+
+  // Ensisijaisesti 40–79° ennakkosignaalit sekä nopeimmat 24h/7pv nousijat ennen 80°+ YT-tasoa
+  const scoreB = b.current_temp + riseB * 2 + bInRange * 20;
+  const scoreA = a.current_temp + riseA * 2 + aInRange * 20;
+  if (scoreB !== scoreA) return scoreB - scoreA;
+  if (riseB !== riseA) return riseB - riseA;
+  if (b.current_temp !== a.current_temp) return b.current_temp - a.current_temp;
+  if (b.signal_count_30d !== a.signal_count_30d) {
+    return b.signal_count_30d - a.signal_count_30d;
+  }
+  return a.name.localeCompare(b.name, "fi");
+}
+
+function compareCriticalCompanies(
+  a: CompanyWithMetrics,
+  b: CompanyWithMetrics
+): number {
+  if (b.current_temp !== a.current_temp) {
+    return b.current_temp - a.current_temp;
+  }
+  if (b.signal_count_30d !== a.signal_count_30d) {
+    return b.signal_count_30d - a.signal_count_30d;
+  }
+  return a.name.localeCompare(b.name, "fi");
 }
 
 function getTargetDotRadius(temp: number): number {
@@ -155,6 +234,7 @@ export function RadarTopFive({
   lastUpdatedIso,
   onSelectCompany,
 }: RadarTopFiveProps) {
+  const [activeTab, setActiveTab] = useState<RadarTabKey>("early");
   const [radarMode, setRadarMode] = useState<"all" | Industry>("all");
   const [lockedIndex, setLockedIndex] = useState(0);
   const [isCardHovered, setIsCardHovered] = useState(false);
@@ -230,27 +310,73 @@ export function RadarTopFive({
     };
   }, [companies]);
 
+  const { earlyAllPool, criticalAllPool } = useMemo(() => {
+    // Suodata `YT päättyneet` kokonaan pois RADAR & TOP 5 PIKALISTA -ennustelistalta
+    const forecastPool = companies.filter((c) => !isConcludedCompany(c));
+
+    const primaryEarly = forecastPool
+      .filter(isEarlySignalCandidate)
+      .sort(compareEarlySignals);
+
+    // Jos 40–79° / nousijoita on tilapäisesti 0, näytä aktiiviset alle 80° työnantajat varalistana
+    const early =
+      primaryEarly.length > 0
+        ? primaryEarly
+        : forecastPool
+            .filter(
+              (c) =>
+                c.current_temp < 80 &&
+                (c.current_temp > 10 ||
+                  getRecentRise(c) > 0 ||
+                  c.signal_count_30d > 0 ||
+                  c.pulse_count > 0)
+            )
+            .sort(compareEarlySignals);
+
+    const critical = forecastPool
+      .filter((c) => c.current_temp >= 80)
+      .sort(compareCriticalCompanies);
+
+    return { earlyAllPool: early, criticalAllPool: critical };
+  }, [companies]);
+
+  const activeTabPool =
+    activeTab === "early" ? earlyAllPool : criticalAllPool;
+
+  const topTabIndustries = useMemo(() => {
+    const counts = new Map<Industry, { industry: Industry; count: number; maxScore: number }>();
+    for (const c of activeTabPool) {
+      const prev = counts.get(c.industry) ?? {
+        industry: c.industry,
+        count: 0,
+        maxScore: 0,
+      };
+      prev.count += 1;
+      prev.maxScore = Math.max(
+        prev.maxScore,
+        c.current_temp + Math.max(0, getRecentRise(c))
+      );
+      counts.set(c.industry, prev);
+    }
+    const ranked = Array.from(counts.values())
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return b.maxScore - a.maxScore;
+      })
+      .slice(0, 3)
+      .map((item) => item.industry);
+
+    return ranked.length > 0 ? ranked : telemetry.topFilterIndustries;
+  }, [activeTabPool, telemetry.topFilterIndustries]);
+
   const radarTargets = useMemo(() => {
     const industryPool =
       radarMode === "all"
-        ? companies
-        : companies.filter((c) => c.industry === radarMode);
+        ? activeTabPool
+        : activeTabPool.filter((c) => c.industry === radarMode);
 
-    // Suodata `YT päättyneet` kokonaan pois RADAR & TOP 5 PIKALISTA -ennustelistalta
-    const forecastPool = industryPool
-      .filter((c) => !isConcludedCompany(c))
-      .sort((a, b) => {
-        if (b.current_temp !== a.current_temp) {
-          return b.current_temp - a.current_temp;
-        }
-        if (b.signal_count_30d !== a.signal_count_30d) {
-          return b.signal_count_30d - a.signal_count_30d;
-        }
-        return a.name.localeCompare(b.name, "fi");
-      });
-
-    return forecastPool.slice(0, 5);
-  }, [companies, radarMode]);
+    return industryPool.slice(0, 5);
+  }, [activeTabPool, radarMode]);
 
   const safeLockedIndex =
     radarTargets.length > 0 ? lockedIndex % radarTargets.length : 0;
@@ -281,6 +407,12 @@ export function RadarTopFive({
     OUTER_RADIUS * Math.sin((-30 * Math.PI) / 180)
   ).toFixed(2);
 
+  function handleTabChange(tab: RadarTabKey) {
+    setActiveTab(tab);
+    setRadarMode("all");
+    setLockedIndex(0);
+  }
+
   function handleModeChange(mode: "all" | Industry) {
     setRadarMode(mode);
     setLockedIndex(0);
@@ -288,7 +420,7 @@ export function RadarTopFive({
 
   const filterButtons: Array<{ key: "all" | Industry; label: string }> = [
     { key: "all", label: "Kaikki" },
-    ...telemetry.topFilterIndustries.map((ind) => ({
+    ...topTabIndustries.map((ind) => ({
       key: ind,
       label: ind,
     })),
@@ -301,9 +433,9 @@ export function RadarTopFive({
       onMouseEnter={() => setIsCardHovered(true)}
       onMouseLeave={() => setIsCardHovered(false)}
     >
-      {/* Osion otsikkorivi */}
-      <div className="mb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-        <div>
+      {/* Osion otsikkorivi + tilavaihtaja (välilehdet) + dynaaminen alaotsikko */}
+      <div className="mb-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+        <div className="space-y-1 max-w-2xl">
           <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#1E3A8A] dark:text-[#F59E0B]">
             <Activity className="h-3.5 w-3.5" />
             <span>Tilannekuva · Päivitetty</span>
@@ -312,13 +444,86 @@ export function RadarTopFive({
               {relativeUpdateLabel}
             </span>
           </div>
-          <h2 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
             Tutkan kuumin viisikko
           </h2>
+          <p className="text-xs sm:text-sm leading-relaxed text-[#475569] dark:text-[#94A3B8]">
+            {TAB_DESCRIPTIONS[activeTab]}
+          </p>
         </div>
-        <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-          Valitse yritys listalta tai tutkalta tarkastellaksesi signaaleja
-        </p>
+
+        {/* Kahden välilehden tilavaihtaja */}
+        <div className="flex flex-col items-start lg:items-end gap-1.5 shrink-0">
+          <div
+            role="tablist"
+            aria-label="Tutkan näkymätila"
+            className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] dark:border-[#1E293B] dark:bg-[#151E32] p-1 shadow-sm dark:shadow-none"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "early"}
+              onClick={() => handleTabChange("early")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeTab === "early"
+                  ? "bg-[#FFF7ED] text-[#9A3412] ring-1 ring-[#FED7AA] shadow-sm dark:bg-[#F59E0B]/15 dark:text-[#F8FAFC] dark:ring-[#F59E0B]/50 dark:shadow-none"
+                  : "text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] dark:hover:bg-[#1E293B]/60"
+              }`}
+            >
+              <TrendingUp
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeTab === "early"
+                    ? "text-[#D97706] dark:text-[#F59E0B]"
+                    : "text-[#64748B] dark:text-[#94A3B8]"
+                }`}
+              />
+              <span>Ennakkosignaalit &amp; nousijat</span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  activeTab === "early"
+                    ? "bg-[#FFEDD5] text-[#9A3412] dark:bg-[#F59E0B]/20 dark:text-[#FDE68A]"
+                    : "bg-[#F1F5F9] text-[#475569] dark:bg-[#0B1120] dark:text-[#94A3B8]"
+                }`}
+              >
+                {earlyAllPool.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "critical"}
+              onClick={() => handleTabChange("critical")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeTab === "critical"
+                  ? "bg-[#FEF2F2] text-[#991B1B] ring-1 ring-[#FECACA] shadow-sm dark:bg-[#EF4444]/15 dark:text-[#F8FAFC] dark:ring-[#EF4444]/50 dark:shadow-none"
+                  : "text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] dark:hover:bg-[#1E293B]/60"
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeTab === "critical"
+                    ? "text-[#B91C1C] dark:text-[#EF4444]"
+                    : "text-[#64748B] dark:text-[#94A3B8]"
+                }`}
+              />
+              <span>Kriittiset (80°+)</span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  activeTab === "critical"
+                    ? "bg-[#FEE2E2] text-[#991B1B] dark:bg-[#EF4444]/20 dark:text-[#FECACA]"
+                    : "bg-[#F1F5F9] text-[#475569] dark:bg-[#0B1120] dark:text-[#94A3B8]"
+                }`}
+              >
+                {criticalAllPool.length}
+              </span>
+            </button>
+          </div>
+
+          <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+            Valitse yritys listalta tai tutkalta tarkastellaksesi signaaleja
+          </p>
+        </div>
       </div>
 
       {/* 1. 2-PALSTAINEN RINNAKKAISASETTELU JO md: (768px) LEVEYDELTÄ */}
@@ -863,7 +1068,7 @@ export function RadarTopFive({
               <div className="absolute inset-x-0 top-0 h-[2px] bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
                 {!isAutoCyclePaused ? (
                   <motion.div
-                    key={`${radarMode}-${lockedCompany.id}`}
+                    key={`${activeTab}-${radarMode}-${lockedCompany.id}`}
                     initial={{ width: "0%" }}
                     animate={{ width: "100%" }}
                     transition={{
@@ -908,6 +1113,7 @@ export function RadarTopFive({
                       : lockedCompany.latest_event_type
                         ? SHORT_EVENT_LABELS[lockedCompany.latest_event_type]
                         : null;
+                    const riseDisplay = getRiseDisplay(lockedCompany);
 
                     return (
                       <>
@@ -930,10 +1136,10 @@ export function RadarTopFive({
                             >
                               {lockedCompany.current_temp}°
                             </span>
-                            {lockedCompany.temp_delta_24h !== 0 && (
+                            {riseDisplay && (
                               <span className="mt-1 font-mono text-[10px] text-[#475569] dark:text-[#94A3B8] tabular-nums">
-                                {formatTempChange(lockedCompany.temp_delta_24h)}{" "}
-                                24h
+                                {formatTempChange(riseDisplay.value)}{" "}
+                                {riseDisplay.period}
                               </span>
                             )}
                           </div>
@@ -980,78 +1186,124 @@ export function RadarTopFive({
           <div className="p-4 flex-1 flex flex-col justify-between">
             <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[#475569] dark:text-[#94A3B8]">
               <span>
-                {radarMode === "all"
-                  ? "Top 5 pikalista"
-                  : `${radarMode} · Top ${radarTargets.length}`}
+                {activeTab === "early"
+                  ? radarMode === "all"
+                    ? `Ennakkosignaalit · Top ${radarTargets.length}`
+                    : `${radarMode} · Ennakko ${radarTargets.length}`
+                  : radarMode === "all"
+                    ? `Kriittiset (80°+) · Top ${radarTargets.length}`
+                    : `${radarMode} · Kriittiset ${radarTargets.length}`}
               </span>
-              <span>Lämpö</span>
+              <span>{activeTab === "early" ? "Nousu / Lämpö" : "Lämpö"}</span>
             </div>
 
-            <div className="space-y-1.5 my-auto">
-              {radarTargets.map((company, index) => {
-                const style = getTempStyle(
-                  company.current_temp,
-                  company.is_yt_concluded
-                );
-                const isLocked = lockedCompany?.id === company.id;
-
-                return (
+            {radarTargets.length === 0 ? (
+              <div className="my-auto py-8 px-4 text-center space-y-2.5">
+                <p className="text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC]">
+                  {activeTab === "early"
+                    ? "Ei ennakkosignaaleja (40–79°) tällä suodatuksella."
+                    : "Ei kriittisiä (80°+) kohteita tällä suodatuksella."}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {radarMode !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => handleModeChange("all")}
+                      className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9] dark:border-[#1E293B] dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:hover:bg-[#1E293B]"
+                    >
+                      Näytä kaikki toimialat
+                    </button>
+                  )}
                   <button
-                    key={company.id}
                     type="button"
-                    onClick={() => {
-                      setLockedIndex(index);
-                      onSelectCompany(company);
-                    }}
-                    onMouseEnter={() => setLockedIndex(index)}
-                    className={`w-full flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                      isLocked
-                        ? "bg-[#EFF6FF] border-[#93C5FD] dark:bg-[#1E293B]/85 dark:border-[#F59E0B]/45"
-                        : "bg-[#F8FAFC] border-transparent hover:bg-[#F1F5F9] dark:bg-[#0B1120]/40 dark:hover:bg-[#1E293B]/50"
-                    }`}
+                    onClick={() =>
+                      handleTabChange(
+                        activeTab === "early" ? "critical" : "early"
+                      )
+                    }
+                    className="rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1E3A8A] hover:bg-[#EFF6FF] dark:border-[#334155] dark:bg-[#0B1120] dark:text-[#F59E0B] dark:hover:bg-[#1E293B]"
                   >
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold ${
+                    {activeTab === "early"
+                      ? "Siirry kriittisiin (80°+)"
+                      : "Siirry ennakkosignaaleihin"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5 my-auto">
+                {radarTargets.map((company, index) => {
+                  const style = getTempStyle(
+                    company.current_temp,
+                    company.is_yt_concluded
+                  );
+                  const isLocked = lockedCompany?.id === company.id;
+                  const rise = getRiseDisplay(company);
+
+                  return (
+                    <button
+                      key={company.id}
+                      type="button"
+                      onClick={() => {
+                        setLockedIndex(index);
+                        onSelectCompany(company);
+                      }}
+                      onMouseEnter={() => setLockedIndex(index)}
+                      className={`w-full flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors ${
                         isLocked
-                          ? "bg-[#DBEAFE] text-[#1E3A8A] dark:bg-[#F59E0B]/20 dark:text-[#F59E0B]"
-                          : "bg-[#FFFFFF] border border-[#E2E8F0] text-[#475569] dark:bg-[#0B1120] dark:border-transparent dark:text-[#94A3B8]"
+                          ? "bg-[#EFF6FF] border-[#93C5FD] dark:bg-[#1E293B]/85 dark:border-[#F59E0B]/45"
+                          : "bg-[#F8FAFC] border-transparent hover:bg-[#F1F5F9] dark:bg-[#0B1120]/40 dark:hover:bg-[#1E293B]/50"
                       }`}
                     >
-                      {index + 1}
-                    </span>
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono text-[11px] font-semibold ${
+                          isLocked
+                            ? "bg-[#DBEAFE] text-[#1E3A8A] dark:bg-[#F59E0B]/20 dark:text-[#F59E0B]"
+                            : "bg-[#FFFFFF] border border-[#E2E8F0] text-[#475569] dark:bg-[#0B1120] dark:border-transparent dark:text-[#94A3B8]"
+                        }`}
+                      >
+                        {index + 1}
+                      </span>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          title={company.name}
-                          className="truncate text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC]"
-                        >
-                          {getShortName(company.name)}
-                        </span>
-                        <span
-                          className="shrink-0 font-mono text-xs sm:text-sm font-bold tabular-nums"
-                          style={{ color: style.cssColor }}
-                        >
-                          {company.current_temp}°
-                        </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            title={company.name}
+                            className="truncate text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F8FAFC]"
+                          >
+                            {getShortName(company.name)}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {activeTab === "early" && rise && rise.value > 0 && (
+                              <span className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-[#92400E] dark:border-[#F59E0B]/35 dark:bg-[#F59E0B]/15 dark:text-[#FCD34D] tabular-nums">
+                                +{rise.value}° {rise.period}
+                              </span>
+                            )}
+                            <span
+                              className="font-mono text-xs sm:text-sm font-bold tabular-nums"
+                              style={{ color: style.cssColor }}
+                            >
+                              {company.current_temp}°
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-1 h-[4px] w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#0B1120]">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${company.current_temp}%`,
+                              backgroundColor: getTopListBarFill(
+                                company.current_temp,
+                                company.is_yt_concluded
+                              ),
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-1 h-[4px] w-full overflow-hidden rounded-full bg-[#E2E8F0] dark:bg-[#0B1120]">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${company.current_temp}%`,
-                            backgroundColor: getTopListBarFill(
-                              company.current_temp,
-                              company.is_yt_concluded
-                            ),
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

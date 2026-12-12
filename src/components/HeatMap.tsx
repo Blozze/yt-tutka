@@ -77,6 +77,15 @@ const SHORT_EVENT_LABELS: Record<SignalEventType, string> = {
   hiring: "Rekrytointi",
 };
 
+const COMPACT_EVENT_LABELS: Record<SignalEventType, string> = {
+  layoff_start: "YT käynnissä",
+  layoff_end: "YT ohi",
+  furlough: "Lomautus",
+  profit_warning: "Varoitus",
+  rumor: "Huhu",
+  hiring: "Rekry",
+};
+
 // Tunnetuimmat suomalaiset suuryritykset taustakontekstiksi (10° täydennysjärjestys)
 const FLAGSHIP_SLUGS = new Set([
   "nokia",
@@ -369,6 +378,24 @@ function smartHorizontalSquarify(
 function getEventTag(eventType: SignalEventType | null): string | null {
   if (!eventType) return null;
   return SHORT_EVENT_LABELS[eventType] ?? null;
+}
+
+function getTileEventTag(
+  eventType: SignalEventType | null,
+  isConcluded: boolean,
+  tileWidth: number
+): string | null {
+  // Piilota alareunan merkki kokonaan, jos ruutu on alle 150 px leveä
+  if (tileWidth < 150) return null;
+
+  // Kapeissa/keskileveissä ruuduissa käytä lyhyempää muotoa ("YT käynnissä"), ettei teksti leikkaudu
+  if (tileWidth < 245) {
+    if (isConcluded) return "YT ohi";
+    return eventType ? (COMPACT_EVENT_LABELS[eventType] ?? null) : null;
+  }
+
+  if (isConcluded) return "YT päättyneet";
+  return getEventTag(eventType);
 }
 
 function getTempForTimeframe(
@@ -1035,9 +1062,11 @@ export function HeatMap({
                     isSelected,
                     isConcluded
                   );
-                  const eventTag = isConcluded
-                    ? "YT päättyneet"
-                    : getEventTag(leaf.company.latest_event_type);
+                  const tileEventTag = getTileEventTag(
+                    leaf.company.latest_event_type,
+                    isConcluded,
+                    leaf.width
+                  );
                   const shortName = getShortName(leaf.company.name);
 
                   const isTinyTile =
@@ -1054,8 +1083,10 @@ export function HeatMap({
                     !isTinyTile &&
                     !isLowTile &&
                     !isNarrowTile &&
-                    leaf.width >= 195 &&
+                    leaf.width >= 150 &&
                     leaf.height >= 105;
+                  const isCompactPillTile =
+                    canShowStatusPill && leaf.width < 245;
 
                   const tileLayoutClass = isTinyTile
                     ? "p-0.5 flex items-center justify-center text-center"
@@ -1064,7 +1095,9 @@ export function HeatMap({
                       : isNarrowTile
                         ? "flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 text-center leading-tight"
                         : canShowStatusPill
-                          ? "p-3 flex flex-col justify-between text-left"
+                          ? isCompactPillTile
+                            ? "p-2.5 flex flex-col justify-between text-left"
+                            : "p-3 flex flex-col justify-between text-left"
                           : "p-2.5 flex flex-col justify-between text-left";
 
                   const tileStyle: TileCssVars = {
@@ -1155,23 +1188,29 @@ export function HeatMap({
                             )}
                           </div>
 
-                          <div className="flex items-end justify-between gap-2 w-full min-w-0">
+                          <div className="flex items-end justify-between gap-1.5 w-full min-w-0">
                             <span
                               style={{ color: palette.tempColor }}
-                              className="font-mono text-2xl lg:text-3xl font-bold leading-none tabular-nums"
+                              className={`shrink-0 font-mono font-bold leading-none tabular-nums ${
+                                isCompactPillTile
+                                  ? leaf.width < 185
+                                    ? "text-lg"
+                                    : "text-xl lg:text-2xl"
+                                  : "text-2xl lg:text-3xl"
+                              }`}
                             >
                               {leaf.temp}°
                             </span>
-                            {eventTag && (
+                            {tileEventTag && (
                               <span
                                 style={{
                                   backgroundColor: palette.tagBackgroundColor,
                                   borderColor: palette.tagBorderColor,
                                   color: palette.tagColor,
                                 }}
-                                className="shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                                className="min-w-0 truncate whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium"
                               >
-                                {eventTag}
+                                {tileEventTag}
                               </span>
                             )}
                           </div>

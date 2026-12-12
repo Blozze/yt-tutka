@@ -77,6 +77,7 @@ export interface CompanyWithMetrics extends Company {
   temp_30d: number;
   temp_6m: number;
   temp_12m: number;
+  temp_delta_7d: number;
   latest_summary: string | null;
   latest_source_url: string | null;
   latest_source_name: string | null;

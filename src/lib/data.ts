@@ -112,6 +112,23 @@ function enrichCompanyMetrics(
     ? Math.min(45, Math.max(temp6m, Math.min(45, rawTemp12m)))
     : rawTemp12m;
 
+  // Laske 7 päivän lämpötilan muutos `temperature_snapshots`-taulusta (fallback temp_delta_24h)
+  const d1 = now - 86400 * 1000;
+  const d7 = now - 7 * 86400 * 1000;
+  const d35 = now - 35 * 86400 * 1000;
+  const sortedSnaps = companySnapshots
+    .map((s) => ({ temp: s.temp, ts: Date.parse(s.snapshot_date) }))
+    .filter((s) => !Number.isNaN(s.ts))
+    .sort((a, b) => a.ts - b.ts);
+
+  const snapAtOrBefore7d = [...sortedSnaps]
+    .reverse()
+    .find((s) => s.ts <= d7 && s.ts >= d35);
+  const oldestWithin7d = sortedSnaps.find((s) => s.ts > d7 && s.ts <= d1);
+  const refSnap7d = snapAtOrBefore7d ?? oldestWithin7d ?? null;
+  const tempDelta7d =
+    refSnap7d !== null ? effectiveTemp - refSnap7d.temp : company.temp_delta_24h;
+
   return {
     ...company,
     current_temp: effectiveTemp,
@@ -120,6 +137,7 @@ function enrichCompanyMetrics(
     temp_30d: temp30d,
     temp_6m: temp6m,
     temp_12m: temp12m,
+    temp_delta_7d: tempDelta7d,
     latest_summary: latestSignal?.ai_summary ?? null,
     latest_source_url: latestSignal?.source_url ?? null,
     latest_source_name: latestSignal?.source_name ?? null,
@@ -247,6 +265,13 @@ function buildDemoDataset(): {
         : Math.max(5, currentTemp - ((h % 3) - 1));
 
     const tempDelta24h = currentTemp - prevTemp;
+    const recent7dSignal = rawSignals.find((s) => s.daysAgo <= 7);
+    const recent14dSignal = rawSignals.find((s) => s.daysAgo <= 14);
+    const tempDelta7d = recent7dSignal
+      ? Math.max(tempDelta24h, Math.round(recent7dSignal.severity * 0.35))
+      : recent14dSignal
+        ? Math.max(tempDelta24h, Math.round(recent14dSignal.severity * 0.2))
+        : tempDelta24h;
 
     const latestOfficialOrNews =
       signals.find(
@@ -296,6 +321,7 @@ function buildDemoDataset(): {
       temp_30d: effectiveTemp30d,
       temp_6m: effectiveTemp6m,
       temp_12m: effectiveTemp12m,
+      temp_delta_7d: tempDelta7d,
       latest_summary: latestOfficialOrNews?.ai_summary ?? null,
       latest_source_url: latestOfficialOrNews?.source_url ?? null,
       latest_source_name: latestOfficialOrNews?.source_name ?? null,
