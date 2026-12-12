@@ -49,7 +49,7 @@ interface JoinedSignalRow {
 type FontConfig = {
   name: string;
   data: ArrayBuffer;
-  weight: 400 | 600 | 700;
+  weight: 400 | 600 | 700 | 800;
   style: "normal";
 };
 
@@ -75,7 +75,7 @@ async function fetchFontBuffer(url: string): Promise<ArrayBuffer | null> {
 async function loadInterFonts(): Promise<FontConfig[] | undefined> {
   if (cachedFonts) return cachedFonts;
 
-  const [regular, semibold, bold] = await Promise.all([
+  const [regular, semibold, bold, extrabold] = await Promise.all([
     fetchFontBuffer(
       "https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.1/files/inter-latin-400-normal.woff"
     ),
@@ -84,6 +84,9 @@ async function loadInterFonts(): Promise<FontConfig[] | undefined> {
     ),
     fetchFontBuffer(
       "https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.1/files/inter-latin-700-normal.woff"
+    ),
+    fetchFontBuffer(
+      "https://cdn.jsdelivr.net/npm/@fontsource/inter@5.1.1/files/inter-latin-800-normal.woff"
     ),
   ]);
 
@@ -96,6 +99,9 @@ async function loadInterFonts(): Promise<FontConfig[] | undefined> {
   }
   if (bold) {
     fonts.push({ name: "Inter", data: bold, weight: 700, style: "normal" });
+  }
+  if (extrabold) {
+    fonts.push({ name: "Inter", data: extrabold, weight: 800, style: "normal" });
   }
 
   if (fonts.length === 0) return undefined;
@@ -298,10 +304,10 @@ function truncateClean(text: string, maxChars: number): string {
 
 function getCompanyFontSize(name: string): number {
   const len = name.length;
-  if (len <= 14) return 76;
-  if (len <= 24) return 60;
-  if (len <= 34) return 48;
-  return 42;
+  if (len <= 14) return 84;
+  if (len <= 24) return 66;
+  if (len <= 34) return 52;
+  return 44;
 }
 
 export async function GET(request: Request) {
@@ -330,13 +336,13 @@ export async function GET(request: Request) {
     );
     const headlineText = truncateClean(
       card.title?.trim() || card.aiSummary?.trim() || "",
-      120
+      105
     );
     const rawSummary = card.aiSummary?.trim() || "";
     const showSubSummary =
       rawSummary.length > 0 &&
       rawSummary.toLowerCase() !== (card.title?.trim() || "").toLowerCase();
-    const summaryText = showSubSummary ? truncateClean(rawSummary, 190) : null;
+    const summaryText = showSubSummary ? truncateClean(rawSummary, 150) : null;
     const formattedDate = formatFinnishDate(card.publishedAt);
     const companyFontSize = getCompanyFontSize(card.companyName);
     const barPercent = Math.max(6, Math.min(100, card.temperature));
@@ -382,7 +388,7 @@ export async function GET(request: Request) {
             backgroundImage: `radial-gradient(circle at 82% 16%, ${glowTopRight}, transparent 48%), radial-gradient(circle at 18% 86%, rgba(16, 185, 129, 0.10), transparent 46%)`,
             color: "#F8FAFC",
             fontFamily: fonts ? "Inter, sans-serif" : "sans-serif",
-            padding: "76px 96px",
+            padding: "64px 96px",
             position: "relative",
           }}
         >
@@ -404,7 +410,7 @@ export async function GET(request: Request) {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: "24px",
+              gap: "20px",
             }}
           >
             <div
@@ -424,9 +430,9 @@ export async function GET(request: Request) {
               >
                 <div
                   style={{
-                    width: "48px",
-                    height: "48px",
-                    borderRadius: "12px",
+                    width: "52px",
+                    height: "52px",
+                    borderRadius: "13px",
                     backgroundColor: "#0B1120",
                     border: "1px solid #1E293B",
                     display: "flex",
@@ -436,8 +442,8 @@ export async function GET(request: Request) {
                   }}
                 >
                   <svg
-                    width="30"
-                    height="30"
+                    width="32"
+                    height="32"
                     viewBox="0 0 64 64"
                     fill="none"
                   >
@@ -476,18 +482,18 @@ export async function GET(request: Request) {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "2px",
+                    gap: "3px",
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      fontSize: "24px",
+                      fontSize: "28px",
                       fontWeight: 700,
                       letterSpacing: "-0.02em",
                       color: "#F8FAFC",
-                      lineHeight: 1.15,
+                      lineHeight: 1.1,
                     }}
                   >
                     <span>YT-tutka</span>
@@ -495,7 +501,7 @@ export async function GET(request: Request) {
                   </div>
                   <span
                     style={{
-                      fontSize: "15px",
+                      fontSize: "18px",
                       fontWeight: 400,
                       color: "#94A3B8",
                       lineHeight: 1.2,
@@ -513,8 +519,8 @@ export async function GET(request: Request) {
                   backgroundColor: "#151E32",
                   border: "1px solid #334155",
                   borderRadius: "9999px",
-                  padding: "9px 18px",
-                  fontSize: "17px",
+                  padding: "10px 18px",
+                  fontSize: "18px",
                   fontWeight: 600,
                   color: "#E2E8F0",
                   flexShrink: 0,
@@ -540,10 +546,10 @@ export async function GET(request: Request) {
               display: "flex",
               flexDirection: "column",
               justifyContent: "center",
-              gap: "36px",
+              gap: "26px",
               flexGrow: 1,
-              paddingTop: "16px",
-              paddingBottom: "16px",
+              paddingTop: "8px",
+              paddingBottom: "8px",
             }}
           >
             {/* Status-pill keskitettynä */}
@@ -576,9 +582,9 @@ export async function GET(request: Request) {
                 />
                 <span
                   style={{
-                    fontSize: "17px",
+                    fontSize: "18px",
                     fontWeight: 700,
-                    letterSpacing: "0.09em",
+                    letterSpacing: "0.07em",
                     color: accentColor,
                   }}
                 >
@@ -595,7 +601,7 @@ export async function GET(request: Request) {
                 textAlign: "center",
                 fontSize: `${companyFontSize}px`,
                 fontWeight: 700,
-                lineHeight: 1.08,
+                lineHeight: 1.06,
                 letterSpacing: "-0.03em",
                 color: "#FFFFFF",
                 paddingLeft: "8px",
@@ -610,11 +616,11 @@ export async function GET(request: Request) {
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "30px",
+                gap: "24px",
                 backgroundColor: "#151E32",
                 border: "1px solid #1E293B",
                 borderRadius: "24px",
-                padding: "40px 44px 36px 44px",
+                padding: "32px 38px 30px 38px",
                 position: "relative",
                 overflow: "hidden",
               }}
@@ -637,14 +643,14 @@ export async function GET(request: Request) {
                   flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: "10px",
+                  gap: "8px",
                 }}
               >
                 <span
                   style={{
-                    fontSize: "16px",
+                    fontSize: "20px",
                     fontWeight: 700,
-                    letterSpacing: "0.14em",
+                    letterSpacing: "0.12em",
                     color: "#94A3B8",
                   }}
                 >
@@ -657,13 +663,13 @@ export async function GET(request: Request) {
                     alignItems: "baseline",
                     justifyContent: "center",
                     gap: "14px",
-                    marginTop: "4px",
-                    marginBottom: "4px",
+                    marginTop: "2px",
+                    marginBottom: "2px",
                   }}
                 >
                   <span
                     style={{
-                      fontSize: "128px",
+                      fontSize: "116px",
                       fontWeight: 700,
                       lineHeight: 0.94,
                       letterSpacing: "-0.04em",
@@ -674,7 +680,7 @@ export async function GET(request: Request) {
                   </span>
                   <span
                     style={{
-                      fontSize: "26px",
+                      fontSize: "32px",
                       fontWeight: 600,
                       color: "#64748B",
                     }}
@@ -685,7 +691,7 @@ export async function GET(request: Request) {
 
                 <span
                   style={{
-                    fontSize: "34px",
+                    fontSize: "36px",
                     fontWeight: 700,
                     color: "#F8FAFC",
                     lineHeight: 1.12,
@@ -696,9 +702,9 @@ export async function GET(request: Request) {
 
                 <span
                   style={{
-                    fontSize: "20px",
+                    fontSize: "22px",
                     fontWeight: 400,
-                    color: "#94A3B8",
+                    color: "#CBD5E1",
                     textAlign: "center",
                   }}
                 >
@@ -711,7 +717,7 @@ export async function GET(request: Request) {
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  gap: "12px",
+                  gap: "10px",
                 }}
               >
                 <div
@@ -742,9 +748,9 @@ export async function GET(request: Request) {
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    fontSize: "15px",
+                    fontSize: "17px",
                     fontWeight: 600,
-                    color: "#64748B",
+                    color: "#94A3B8",
                   }}
                 >
                   <span>0° Vakaa</span>
@@ -755,24 +761,24 @@ export async function GET(request: Request) {
               </div>
             </div>
 
-            {/* Tiivis uutisotsikko ja tiivistelmä runsaalla hengitystilalla */}
+            {/* Tiivis uutisotsikko ja tiivistelmä */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "14px",
+                gap: "12px",
                 borderLeft: "4px solid #334155",
-                paddingLeft: "26px",
-                paddingTop: "8px",
-                paddingBottom: "8px",
+                paddingLeft: "24px",
+                paddingTop: "4px",
+                paddingBottom: "4px",
               }}
             >
               <div
                 style={{
                   display: "flex",
-                  fontSize: "34px",
-                  fontWeight: 600,
-                  lineHeight: 1.32,
+                  fontSize: "36px",
+                  fontWeight: 700,
+                  lineHeight: 1.25,
                   color: "#F8FAFC",
                 }}
               >
@@ -782,10 +788,10 @@ export async function GET(request: Request) {
                 <div
                   style={{
                     display: "flex",
-                    fontSize: "23px",
+                    fontSize: "26px",
                     fontWeight: 400,
-                    lineHeight: 1.48,
-                    color: "#94A3B8",
+                    lineHeight: 1.4,
+                    color: "#CBD5E1",
                   }}
                 >
                   {summaryText}
@@ -794,12 +800,12 @@ export async function GET(request: Request) {
             </div>
           </div>
 
-          {/* ALATUNNISTE: Lähde, päivämäärä ja CTA 888 px turva-alueella */}
+          {/* ALATUNNISTE: Lähde, päivämäärä ja korostettu CTA 888 px turva-alueella */}
           <div
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: "20px",
+              gap: "18px",
             }}
           >
             <div
@@ -816,7 +822,7 @@ export async function GET(request: Request) {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                fontSize: "20px",
+                fontSize: "22px",
               }}
             >
               <div
@@ -824,13 +830,13 @@ export async function GET(request: Request) {
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
-                  color: "#CBD5E1",
+                  color: "#F1F5F9",
                 }}
               >
-                <span style={{ color: "#64748B", fontWeight: 400 }}>Lähde:</span>
+                <span style={{ color: "#94A3B8", fontWeight: 400 }}>Lähde:</span>
                 <span style={{ fontWeight: 600 }}>{card.sourceName}</span>
               </div>
-              <span style={{ color: "#94A3B8", fontWeight: 600 }}>
+              <span style={{ color: "#CBD5E1", fontWeight: 600 }}>
                 {formattedDate}
               </span>
             </div>
@@ -841,24 +847,24 @@ export async function GET(request: Request) {
                 alignItems: "center",
                 justifyContent: "space-between",
                 backgroundColor: "#0B1120",
-                border: "1px solid #1E293B",
-                borderRadius: "14px",
-                padding: "18px 24px",
+                border: "1px solid #334155",
+                borderRadius: "16px",
+                padding: "22px 28px",
               }}
             >
               <span
                 style={{
-                  fontSize: "20px",
+                  fontSize: "24px",
                   fontWeight: 400,
-                  color: "#CBD5E1",
+                  color: "#E2E8F0",
                 }}
               >
                 Katso tarkemmat signaalit ja historia:
               </span>
               <span
                 style={{
-                  fontSize: "24px",
-                  fontWeight: 700,
+                  fontSize: "28px",
+                  fontWeight: 800,
                   color: "#10B981",
                   letterSpacing: "-0.01em",
                 }}
