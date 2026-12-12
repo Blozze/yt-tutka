@@ -380,7 +380,7 @@ async function runInstagramPublish(request: Request): Promise<NextResponse> {
     const baseUrl = getPublicBaseUrl();
     const imageUrl = `${baseUrl}/api/ig/card?signalId=${encodeURIComponent(
       candidate.id
-    )}`;
+    )}&t=${Date.now()}`;
     const caption = buildInstagramCaption(candidate);
 
     // 2. Vaihe A: Luo Instagram media container (Meta Graph API v21.0)
