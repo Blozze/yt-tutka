@@ -38,11 +38,16 @@ CREATE TABLE IF NOT EXISTS public.signals (
   confidence DOUBLE PRECISION NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
   ai_summary TEXT NOT NULL,
   published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ig_posted_at TIMESTAMPTZ
 );
+
+ALTER TABLE public.signals
+  ADD COLUMN IF NOT EXISTS ig_posted_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_signals_company_published ON public.signals (company_id, published_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_signals_source_url ON public.signals (source_url);
+CREATE INDEX IF NOT EXISTS idx_signals_ig_posted ON public.signals (published_at DESC) WHERE ig_posted_at IS NULL;
 
 -- 3. community_pulses (sentiment: 1 = Vakaa, 2 = Kireää, 3 = Säästökuuri)
 CREATE TABLE IF NOT EXISTS public.community_pulses (

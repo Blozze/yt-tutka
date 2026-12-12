@@ -106,6 +106,7 @@ export interface Signal {
   ai_summary: string;
   published_at: string;
   created_at: string;
+  ig_posted_at?: string | null;
 }
 
 /**
