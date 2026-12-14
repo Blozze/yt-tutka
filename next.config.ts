@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
         destination: "https://yt-tutka.fi/:path*",
         permanent: true,
       },
+      {
+        source: "/&",
+        destination: "/",
+        permanent: true,
+      },
     ];
   },
 };
