@@ -879,16 +879,33 @@ export async function GET(request: Request) {
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
         fonts,
-        headers: {
-          "Content-Type": "image/png",
-          "Cache-Control": signalIdParam
-            ? "public, max-age=300, s-maxage=3600"
-            : "no-store",
-        },
       }
     );
 
-    return image;
+    // Materiaalista PNG-puskuri ennen vastaamista, jotta renderöintivirhe palauttaa HTTP 500 eikä rikkinäistä kuvaa
+    const pngBuffer = await image.arrayBuffer();
+    const headerBytes = new Uint8Array(pngBuffer, 0, Math.min(8, pngBuffer.byteLength));
+    const isValidPng =
+      pngBuffer.byteLength >= 100 &&
+      headerBytes[0] === 0x89 &&
+      headerBytes[1] === 0x50 &&
+      headerBytes[2] === 0x4e &&
+      headerBytes[3] === 0x47;
+
+    if (!isValidPng) {
+      throw new Error(
+        `Generoitu PNG-kuva on tyhjä tai virheellinen (${pngBuffer.byteLength} tavua).`
+      );
+    }
+
+    return new NextResponse(pngBuffer, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Length": String(pngBuffer.byteLength),
+        "Cache-Control": "public, max-age=60",
+      },
+    });
   } catch (err) {
     console.error("[IG Card] Kuvakortin generointi epäonnistui:", err);
     return NextResponse.json(
