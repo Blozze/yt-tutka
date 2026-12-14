@@ -354,51 +354,28 @@ async function claimNextPublishableSignal(): Promise<{
     Date.now() - SIGNAL_FRESHNESS_WINDOW_MS
   ).toISOString();
 
-  const [bySeverityRes, byCompanyTempRes] = await Promise.all([
-    supabase
-      .from("signals")
-      .select(CANDIDATE_SELECT)
-      .is("ig_posted_at", null)
-      .gte("published_at", freshnessCutoff48hIso)
-      .gte("severity", 80)
-      .order("published_at", { ascending: false })
-      .limit(CANDIDATE_FETCH_LIMIT),
-    supabase
-      .from("signals")
-      .select(CANDIDATE_SELECT)
-      .is("ig_posted_at", null)
-      .gte("published_at", freshnessCutoff48hIso)
-      .gte("companies.current_temp", 80)
-      .order("published_at", { ascending: false })
-      .limit(CANDIDATE_FETCH_LIMIT),
-  ]);
+  const { data: rows, error: fetchError } = await supabase
+    .from("signals")
+    .select(CANDIDATE_SELECT)
+    .is("ig_posted_at", null)
+    .gte("severity", 80)
+    .gte("published_at", freshnessCutoff48hIso)
+    .order("published_at", { ascending: false })
+    .limit(CANDIDATE_FETCH_LIMIT);
 
-  if (bySeverityRes.error) {
+  if (fetchError) {
     return {
       candidate: null,
       lockTimestamp: null,
       skippedDuplicates: 0,
-      error: bySeverityRes.error.message,
-    };
-  }
-  if (byCompanyTempRes.error) {
-    return {
-      candidate: null,
-      lockTimestamp: null,
-      skippedDuplicates: 0,
-      error: byCompanyTempRes.error.message,
+      error: fetchError.message,
     };
   }
 
-  const seenIds = new Set<string>();
   const candidates: ResolvedCandidate[] = [];
-  for (const row of [
-    ...(bySeverityRes.data ?? []),
-    ...(byCompanyTempRes.data ?? []),
-  ]) {
+  for (const row of rows ?? []) {
     const resolved = toResolvedCandidate(row as unknown as CandidateSignalRow);
-    if (resolved && !seenIds.has(resolved.id)) {
-      seenIds.add(resolved.id);
+    if (resolved) {
       candidates.push(resolved);
     }
   }

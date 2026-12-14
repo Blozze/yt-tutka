@@ -272,23 +272,68 @@ const PRIVATE_COMPANY_FORM_CODES = new Set([
   "26", // Yksityinen elinkeinonharjoittaja
 ]);
 
+const GENERIC_ALIAS_BLOCKLIST = new Set([
+  "hyvinvointialue",
+  "sote",
+  "metsä",
+  "metsäyhtiö",
+  "energia",
+  "terveys",
+  "kaupunki",
+  "kunta",
+  "kuntayhtymä",
+  "yliopisto",
+  "ammattikorkeakoulu",
+  "sairaala",
+  "pankki",
+  "vakuutus",
+  "rakennus",
+  "logistiikka",
+  "kauppa",
+  "media",
+  "valtio",
+  "virasto",
+  "opisto",
+  "koulutus",
+  "konserni",
+  "yhtiö",
+  "suomi",
+  "finland",
+  "group",
+  "oy",
+  "oyj",
+  "ab",
+  "abp",
+  "ky",
+  "ry",
+  "tmi",
+]);
+
 function escapeRegExp(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isGenericAlias(term: string): boolean {
+  const normalized = term.trim().toLowerCase().replace(/\s+/g, " ");
+  return !normalized || GENERIC_ALIAS_BLOCKLIST.has(normalized);
+}
+
 function isValidShortAlias(term: string): boolean {
+  const cleaned = term.trim();
+  if (isGenericAlias(cleaned)) return false;
   // Alle 4 merkin aliaksista hyväksytään vain tarkat isojen kirjainten viralliset lyhenteet (esim. VR, HUS, YIT, OP, DNA)
-  return /^[A-ZÄÖÅ0-9]{2,3}$/.test(term.trim());
+  return /^[A-ZÄÖÅ0-9]{2,3}$/.test(cleaned);
 }
 
 /**
  * Vaatii yrityksen nimen tai aliaksen osumalta kokonaisen sanan rajoja (word boundary),
  * jotta lyhenne (esim. "Soite") ei koskaan täsmää pidemmän sanan (esim. "Tasoite") sisään.
- * Hylkää alle 4 merkin aliakset ilman tarkkaa isojen kirjainten erisnimi-lyhennettä.
+ * Hylkää alle 4 merkin aliakset sekä liian yleiset sanat (esim. "hyvinvointialue", "sote", "metsä")
+ * ilman tarkkaa erisnimi- tai Y-tunnusvarmistusta.
  */
 function matchesTermWithWordBoundary(text: string, term: string): boolean {
   const cleaned = term.trim();
-  if (!cleaned) return false;
+  if (!cleaned || isGenericAlias(cleaned)) return false;
 
   if (cleaned.length < 4) {
     if (!isValidShortAlias(cleaned)) return false;
@@ -379,7 +424,7 @@ function verifyCompanyMatchForArticle(
 function sanitizeAliasesForDirectory(aliases: string[] | null | undefined): string[] {
   return (aliases ?? [])
     .map((a) => a.trim())
-    .filter((a) => a.length >= 4 || isValidShortAlias(a));
+    .filter((a) => !isGenericAlias(a) && (a.length >= 4 || isValidShortAlias(a)));
 }
 
 function normalizeCompanyNameForMatch(name: string): string {
@@ -755,8 +800,8 @@ async function analyzeBatchWithGemini(
     "Arvioi uutis- ja tiedoteotsikoita ja tunnista, koskevatko ne jonkin suomalaisen työnantajan (yritys, hyvinvointialue, yliopisto tai julkinen organisaatio) muutosneuvotteluita, irtisanomisia, lomautuksia, tulosvaroituksia/säästöohjelmia, työmarkkinahuhuja tai merkittäviä rekrytointi-/kasvuilmoituksia.",
     "",
     "SÄÄNNÖT:",
-    "1. Yhdistä uutinen yritykseen VAIN, jos uutinen käsittelee nimenomaisesti kyseistä työnantajaa (kokonaisena erisnimenä tai virallisena lyhenteenä/aliaksena). Osittainen sanan sisäinen osuma (esim. 'Soite' vs. 'Tasoite') ei koskaan kelpaa.",
-    "2. ÄLÄ KOSKAAN yhdistä julkisen sektorin hyvinvointialueen, kunnan, kaupungin, kuntayhtymän, yliopiston tai viraston uutista yksityiseen pienyritykseen (esim. Oy/Oyj/Ky/Tmi). Etsi julkiselle työnantajalle vastaava julkisen sektorin `slug` (esim. hyvinvointialueet kuten Soite -> keski-pohjanmaan-hyvinvointialue) tai palauta sen virallinen nimi `unmatched_company_name`-kentässä.",
+    "1. Yhdistä uutinen yritykseen VAIN, jos uutinen käsittelee nimenomaisesti kyseistä yhtiötä tai työnantajaa (kokonaisena erisnimenä tai virallisena lyhenteenä/aliaksena). Osittainen sanan sisäinen osuma (esim. 'Soite' vs. 'Tasoite') tai liian yleinen sana (esim. 'hyvinvointialue', 'sote', 'metsä') ei koskaan kelpaa.",
+    "2. ÄLÄ KOSKAAN yhdistä kilpailijan uutista toiseen yhtiöön (esim. Metsä Boardin tai Stora Enson uutista UPM:ään) tai yhden hyvinvointialueen / kunnan uutista yksittäiseen tytäryhtiöön taikka yksityiseen pienyritykseen (esim. Oy/Oyj/Ky/Tmi). Etsi julkiselle työnantajalle vain täsmälleen sitä koskeva julkisen sektorin `slug` (esim. Soite -> keski-pohjanmaan-hyvinvointialue) tai palauta sen virallinen nimi `unmatched_company_name`-kentässä.",
     "3. Etsi ensisijaisesti vastaava yritys annetun yrityslistan `slug`-arvoista (hyödynnä nimiä ja aliaksia) ja aseta se kenttään `matched_slug` (tällöin `unmatched_company_name = null`).",
     "4. Jos uutinen koskee selvästi tiettyä SUOMALAISTA työnantajaa (esim. Kempower, Fujitsu Finland, Enersense, hyvinvointialue, yliopisto), jota EI löydy listalta, aseta `is_relevant = true`, `matched_slug = null`, `unmatched_company_name` = työnantajan virallinen suomalainen nimi (YTJ-hakuun sopiva, esim. 'Kempower Oyj' tai 'Pirkanmaan hyvinvointialue') ja valitse sopiva `suggested_industry`.",
     "5. Jos uutinen on yleinen makrouutinen, ulkomainen yritys ilman Suomen yksikköä tai ei koske henkilöstömuutoksia, aseta `is_relevant = false`, `matched_slug = null`, `unmatched_company_name = null`.",
