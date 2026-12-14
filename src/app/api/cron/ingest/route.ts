@@ -72,6 +72,8 @@ interface CompanyRecord {
   business_id: string;
   name: string;
   slug: string;
+  aliases: string[];
+  industry: string;
 }
 
 interface PrhYtjCompany {
@@ -236,18 +238,149 @@ function inferIndustry(
 }
 
 const FORBIDDEN_YTJ_NAME_REGEX =
-  /(\basunto\s*oy\b|\bas\.?\s*oy\b|\bkiinteistö\s*oy\b|\bkoy\b|\basunto-osakeyhtiö\b|\bkiinteistöosakeyhtiö\b|\bammattiosasto\b|\br\.?\s*y\.?(?=\s|$)|\byhdistys\b|\bbostads\s*ab\b|\bfastighets\s*ab\b|\br\.?\s*f\.?(?=\s|$))/i;
+  /(\basunto\s*oy\b|\bas\.?\s*oy\b|\bkiinteistö\s*oy\b|\bkoy\b|\basunto-osakeyhtiö\b|\bkiinteistöosakeyhtiö\b|\bammattiosasto\b|\br\.?\s*y\.?(?=\s|$)|\byhdistys\b|\bbostads\s*ab\b|\bfastighets\s*ab\b|\br\.?\s*f\.?(?=\s|$)|\btmi\b|\btoiminimi\b)/i;
 
 const FORBIDDEN_YTJ_FORM_CODES = new Set([
   "AOY",
   "KOY",
   "RY",
+  "TMI",
+  "YEH",
   "2", // PRH YTJ v3: Asunto-osakeyhtiö
   "6", // PRH YTJ v3: Aatteellinen yhdistys
+  "26", // PRH YTJ v3: Yksityinen elinkeinonharjoittaja (toiminimi)
 ]);
 
 const FORBIDDEN_YTJ_FORM_DESC_REGEX =
-  /(asunto-osakeyhtiö|kiinteistöosakeyhtiö|aatteellinen yhdistys|yhdistys|bostadsaktiebolag|fastighetsaktiebolag|ideell förening)/i;
+  /(asunto-osakeyhtiö|kiinteistöosakeyhtiö|aatteellinen yhdistys|yhdistys|bostadsaktiebolag|fastighetsaktiebolag|ideell förening|yksityinen elinkeinonharjoittaja|enskild näringsidkare)/i;
+
+const PUBLIC_SECTOR_ENTITY_REGEX =
+  /(?<![\p{L}\p{N}_])(hyvinvointialue\p{L}*|kuntayhtymä\p{L}*|sairaanhoitopiiri\p{L}*|kaupunki|kaupungin|kaupungissa|kaupungilla|kunta|kunnan|kunnassa|yliopisto\p{L}*|ammattikorkeakoulu\p{L}*|virasto\p{L}*|soite(?:n|ssa|sta|lla|lta|lle)?|pirha(?:n|ssa|lla)?|varha(?:n|ssa|lla)?|pohde(?:n|ssa|lla)?|keusote\p{L}*|luvn|vake|vakehyva|siun\s+sote\p{L}*|eloisa\p{L}*|oma\s+häme\p{L}*|lapha\p{L}*|ekhva\p{L}*|kymenhva\p{L}*|hyvaks\p{L}*)(?![\p{L}\p{N}_])/iu;
+
+const PRIVATE_COMPANY_FORM_CODES = new Set([
+  "OY",
+  "OYJ",
+  "AB",
+  "ABP",
+  "KY",
+  "AY",
+  "TMI",
+  "14", // Avoin yhtiö
+  "15", // Kommandiittiyhtiö
+  "16", // Osakeyhtiö
+  "17", // Julkinen osakeyhtiö
+  "26", // Yksityinen elinkeinonharjoittaja
+]);
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isValidShortAlias(term: string): boolean {
+  // Alle 4 merkin aliaksista hyväksytään vain tarkat isojen kirjainten viralliset lyhenteet (esim. VR, HUS, YIT, OP, DNA)
+  return /^[A-ZÄÖÅ0-9]{2,3}$/.test(term.trim());
+}
+
+/**
+ * Vaatii yrityksen nimen tai aliaksen osumalta kokonaisen sanan rajoja (word boundary),
+ * jotta lyhenne (esim. "Soite") ei koskaan täsmää pidemmän sanan (esim. "Tasoite") sisään.
+ * Hylkää alle 4 merkin aliakset ilman tarkkaa isojen kirjainten erisnimi-lyhennettä.
+ */
+function matchesTermWithWordBoundary(text: string, term: string): boolean {
+  const cleaned = term.trim();
+  if (!cleaned) return false;
+
+  if (cleaned.length < 4) {
+    if (!isValidShortAlias(cleaned)) return false;
+    const strictAcronymRegex = new RegExp(
+      `(?<![\\p{L}\\p{N}_])${escapeRegExp(cleaned)}(?![\\p{L}\\p{N}_])`,
+      "u"
+    );
+    return strictAcronymRegex.test(text);
+  }
+
+  const boundaryRegex = new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escapeRegExp(
+      cleaned
+    )}(?:n|in|en|an|än|ssa|ssä|sta|stä|lla|llä|lta|ltä|lle|ksi|seen|hin)?(?![\\p{L}\\p{N}_])`,
+    "iu"
+  );
+  return boundaryRegex.test(text);
+}
+
+function hasBusinessIdMatch(
+  text: string,
+  businessId: string | null | undefined
+): boolean {
+  const cleaned = businessId?.trim();
+  if (!cleaned) return false;
+  const bidRegex = new RegExp(
+    `(?<![\\p{L}\\p{N}_])${escapeRegExp(cleaned)}(?![\\p{L}\\p{N}_])`,
+    "u"
+  );
+  return bidRegex.test(text);
+}
+
+function isPublicSectorCompany(
+  company: Pick<CompanyRecord, "name" | "aliases" | "industry">
+): boolean {
+  if (company.industry === "Julkinen & Koulutus") return true;
+  const combined = [company.name, ...(company.aliases ?? [])].join(" ");
+  return PUBLIC_SECTOR_ENTITY_REGEX.test(combined);
+}
+
+/**
+ * Varmistaa sanarajoilla, että uutisteksti käsittelee nimenomaisesti kohdistettua työnantajaa,
+ * eikä julkisen sektorin hyvinvointialueen/kunnan uutista ole yhdistetty yksityiseen pienyritykseen.
+ */
+function verifyCompanyMatchForArticle(
+  company: CompanyRecord,
+  articleText: string
+): { valid: boolean; reason?: string } {
+  const hasBid = hasBusinessIdMatch(articleText, company.business_id);
+  if (hasBid) {
+    return { valid: true };
+  }
+
+  const articleMentionsPublicEmployer =
+    PUBLIC_SECTOR_ENTITY_REGEX.test(articleText);
+  const companyIsPublic = isPublicSectorCompany(company);
+
+  if (articleMentionsPublicEmployer && !companyIsPublic) {
+    const strippedName = stripLegalSuffix(company.name);
+    const explicitFullPrivateNameMatch =
+      (company.name.trim().length >= 4 &&
+        matchesTermWithWordBoundary(articleText, company.name)) ||
+      (strippedName.trim().length >= 4 &&
+        matchesTermWithWordBoundary(articleText, strippedName));
+
+    if (!explicitFullPrivateNameMatch) {
+      return { valid: false, reason: "public_sector_vs_private_mismatch" };
+    }
+  }
+
+  const candidateTerms = new Set<string>();
+  if (company.name?.trim()) candidateTerms.add(company.name.trim());
+  const stripped = stripLegalSuffix(company.name);
+  if (stripped?.trim()) candidateTerms.add(stripped.trim());
+  for (const alias of company.aliases ?? []) {
+    if (alias?.trim()) candidateTerms.add(alias.trim());
+  }
+
+  for (const term of candidateTerms) {
+    if (matchesTermWithWordBoundary(articleText, term)) {
+      return { valid: true };
+    }
+  }
+
+  return { valid: false, reason: "no_word_boundary_match" };
+}
+
+function sanitizeAliasesForDirectory(aliases: string[] | null | undefined): string[] {
+  return (aliases ?? [])
+    .map((a) => a.trim())
+    .filter((a) => a.length >= 4 || isValidShortAlias(a));
+}
 
 function normalizeCompanyNameForMatch(name: string): string {
   return name
@@ -301,7 +434,10 @@ async function lookupPrhYtjCompany(queryName: string): Promise<{
 } | null> {
   const cleanedQuery = queryName.trim();
   const normQuery = normalizeCompanyNameForMatch(cleanedQuery);
-  if (normQuery.length < 2) return null;
+  // Hylkää alle 4 merkin haut PRH YTJ -rajapintaan ilman Y-tunnusta väärien pienyritysosumien estämiseksi
+  if (normQuery.length < 4) return null;
+
+  const queryIsPublicSector = PUBLIC_SECTOR_ENTITY_REGEX.test(cleanedQuery);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PRH_TIMEOUT_MS);
@@ -345,19 +481,34 @@ async function lookupPrhYtjCompany(queryName: string): Promise<{
       const officialName = primaryNameObj?.name?.trim();
       if (!officialName) continue;
 
-      // 1. Hylkää heti asunto-/kiinteistöyhtiöt, yhdistykset ja ammattiosastot
+      // 1. Hylkää heti asunto-/kiinteistöyhtiöt, yhdistykset, toiminimet ja ammattiosastot
       if (isForbiddenYtjEntity(c, officialName)) continue;
 
-      // 3. Tiukka nimivastaavuus päätoiminimeen (koko nimi tai kokonainen alkusana)
+      const activeForms = (c.companyForms ?? []).filter((f) => !f.endDate);
+
+      // Estä julkisen sektorin (esim. hyvinvointialue / Soite) yhdistyminen yksityiseen yritykseen
+      if (queryIsPublicSector) {
+        const isPrivateForm =
+          /\b(oyj|oy|abp|ab|ky|ay|tmi)\b/i.test(officialName) ||
+          activeForms.some((f) => {
+            const code = f.type?.trim().toUpperCase();
+            return Boolean(code && PRIVATE_COMPANY_FORM_CODES.has(code));
+          });
+        if (isPrivateForm) continue;
+      }
+
+      // 3. Tiukka sanarajallinen nimivastaavuus päätoiminimeen (koko nimi tai kokonainen alkusana)
       const normOfficial = normalizeCompanyNameForMatch(officialName);
       if (!normOfficial) continue;
 
       let score = 0;
       const isExact = normOfficial === normQuery;
+      const prefixBoundaryRegex = new RegExp(
+        `^${escapeRegExp(normQuery)}(?:\\s|-)`,
+        "iu"
+      );
       const isWholeWordPrefix =
-        normQuery.length >= 3 &&
-        (normOfficial.startsWith(`${normQuery} `) ||
-          normOfficial.startsWith(`${normQuery}-`));
+        normQuery.length >= 4 && prefixBoundaryRegex.test(normOfficial);
 
       if (isExact) {
         score += 140;
@@ -366,12 +517,11 @@ async function lookupPrhYtjCompany(queryName: string): Promise<{
         const extraLength = Math.max(0, normOfficial.length - normQuery.length);
         score += Math.max(55, 90 - Math.floor(extraLength * 1.2));
       } else {
-        // Pelkkä osittainen merkkijono sanan sisällä (esim. "Tulli" -> "Tullimiesten") ei kelpaa
+        // Pelkkä osittainen merkkijono sanan sisällä (esim. "Soite" -> "Tasoite", "Tulli" -> "Tullimiesten") ei kelpaa
         continue;
       }
 
       // 4. Suosi OYJ / OY -yhtiömuotoja sekä julkisia työnantajia
-      const activeForms = (c.companyForms ?? []).filter((f) => !f.endDate);
       const isOyj =
         /\b(oyj|abp)\b/i.test(officialName) ||
         activeForms.some((f) => f.type === "17" || f.type?.toUpperCase() === "OYJ");
@@ -605,25 +755,27 @@ async function analyzeBatchWithGemini(
     "Arvioi uutis- ja tiedoteotsikoita ja tunnista, koskevatko ne jonkin suomalaisen työnantajan (yritys, hyvinvointialue, yliopisto tai julkinen organisaatio) muutosneuvotteluita, irtisanomisia, lomautuksia, tulosvaroituksia/säästöohjelmia, työmarkkinahuhuja tai merkittäviä rekrytointi-/kasvuilmoituksia.",
     "",
     "SÄÄNNÖT:",
-    "1. Etsi ensisijaisesti vastaava yritys annetun yrityslistan `slug`-arvoista (hyödynnä nimiä ja aliaksia) ja aseta se kenttään `matched_slug` (tällöin `unmatched_company_name = null`).",
-    "2. Jos uutinen koskee selvästi tiettyä SUOMALAISTA työnantajaa (esim. Kempower, Fujitsu Finland, Enersense, hyvinvointialue, yliopisto), jota EI löydy listalta, aseta `is_relevant = true`, `matched_slug = null`, `unmatched_company_name` = työnantajan virallinen suomalainen nimi (YTJ-hakuun sopiva, esim. 'Kempower Oyj' tai 'Pirkanmaan hyvinvointialue') ja valitse sopiva `suggested_industry`.",
-    "3. Jos uutinen on yleinen makrouutinen, ulkomainen yritys ilman Suomen yksikköä tai ei koske henkilöstömuutoksia, aseta `is_relevant = false`, `matched_slug = null`, `unmatched_company_name = null`.",
-    "4. Aseta `confidence` välille 0.0–1.0.",
-    "5. Valitse `event_type` TÄSMÄLLEEN yhdestä arvoista: 'layoff_start', 'layoff_end', 'furlough', 'profit_warning', 'rumor', 'hiring'.",
+    "1. Yhdistä uutinen yritykseen VAIN, jos uutinen käsittelee nimenomaisesti kyseistä työnantajaa (kokonaisena erisnimenä tai virallisena lyhenteenä/aliaksena). Osittainen sanan sisäinen osuma (esim. 'Soite' vs. 'Tasoite') ei koskaan kelpaa.",
+    "2. ÄLÄ KOSKAAN yhdistä julkisen sektorin hyvinvointialueen, kunnan, kaupungin, kuntayhtymän, yliopiston tai viraston uutista yksityiseen pienyritykseen (esim. Oy/Oyj/Ky/Tmi). Etsi julkiselle työnantajalle vastaava julkisen sektorin `slug` (esim. hyvinvointialueet kuten Soite -> keski-pohjanmaan-hyvinvointialue) tai palauta sen virallinen nimi `unmatched_company_name`-kentässä.",
+    "3. Etsi ensisijaisesti vastaava yritys annetun yrityslistan `slug`-arvoista (hyödynnä nimiä ja aliaksia) ja aseta se kenttään `matched_slug` (tällöin `unmatched_company_name = null`).",
+    "4. Jos uutinen koskee selvästi tiettyä SUOMALAISTA työnantajaa (esim. Kempower, Fujitsu Finland, Enersense, hyvinvointialue, yliopisto), jota EI löydy listalta, aseta `is_relevant = true`, `matched_slug = null`, `unmatched_company_name` = työnantajan virallinen suomalainen nimi (YTJ-hakuun sopiva, esim. 'Kempower Oyj' tai 'Pirkanmaan hyvinvointialue') ja valitse sopiva `suggested_industry`.",
+    "5. Jos uutinen on yleinen makrouutinen, ulkomainen yritys ilman Suomen yksikköä tai ei koske henkilöstömuutoksia, aseta `is_relevant = false`, `matched_slug = null`, `unmatched_company_name = null`.",
+    "6. Aseta `confidence` välille 0.0–1.0.",
+    "7. Valitse `event_type` TÄSMÄLLEEN yhdestä arvoista: 'layoff_start', 'layoff_end', 'furlough', 'profit_warning', 'rumor', 'hiring'.",
     "   - 'layoff_start' (active_yt): uudet tai käynnissä olevat muutosneuvottelut, neuvottelukutsu tai käynnistyvät irtisanomiset.",
     "   - 'layoff_end' (finished_yt): muutosneuvottelut ovat JO PÄÄTTYNEET (neuvottelutulos julkaistu, YT:t ohi).",
     "   - 'profit_warning' (early_warning): ENNAKKOSIGNAALI — tulosvaroitus, negatiivinen tulosvaroitus, ohjeistuksen lasku, säästöohjelma, tehostamisohjelma, kannattavuusohjelma tai sopeutustarve.",
     "   - 'furlough' (early_warning): lomautukset tai lomautusvaroitus.",
     "   - 'rumor': epävirallinen työmarkkinahuhu.",
     "   - 'hiring': kasvu- tai merkittävä rekrytointi-ilmoitus.",
-    "6. Aseta `severity` kokonaislukuna välille -20..100 seuraavan vaiheasteikon mukaan:",
+    "8. Aseta `severity` kokonaislukuna välille -20..100 seuraavan vaiheasteikon mukaan:",
     "   - 'layoff_start' (active_yt): 80..95 (aktiiviset muutosneuvottelut / neuvottelukutsu -> 85–100°).",
     "   - 'profit_warning' (early_warning): 62..82 (säästö-/tehostamis-/kannattavuusohjelma, sopeutustarve: 64..76; tulosvaroitus / ohjeistuksen lasku: 75..82 -> 65–82°).",
     "   - 'furlough' (early_warning): 55..74 (lomautus / lomautusvaroitus).",
     "   - 'layoff_end' (finished_yt): 20..35 (päättyneet neuvottelut -> rauhallinen jälkitila max 45°, EI yli 35!).",
     "   - 'rumor': 10..25.",
     "   - 'hiring': -20..-10.",
-    "7. Kirjoita `ai_summary` neutraaliin journalistiseen tyyliin suomeksi (1–2 virkettä, mainitse arvioitu henkilöstövaikutus jos tiedossa).",
+    "9. Kirjoita `ai_summary` neutraaliin journalistiseen tyyliin suomeksi (1–2 virkettä, mainitse arvioitu henkilöstövaikutus jos tiedossa).",
     "",
     "SEURATTAVAT YRITYKSET (JSON):",
     JSON.stringify(companyDirectory),
@@ -708,7 +860,7 @@ async function runIngest(request: Request) {
   // 1. Hae kaikki seuratut yritykset
   const { data: companiesData, error: companiesError } = await supabase
     .from("companies")
-    .select("id, business_id, name, slug, aliases");
+    .select("id, business_id, name, slug, aliases, industry");
 
   if (companiesError || !companiesData) {
     return jsonUtf8(
@@ -723,18 +875,21 @@ async function runIngest(request: Request) {
   const businessIdToCompany = new Map<string, CompanyRecord>();
 
   const companyDirectory = companiesData.map((c) => {
+    const safeAliases = sanitizeAliasesForDirectory(c.aliases);
     const rec: CompanyRecord = {
       id: c.id,
       business_id: c.business_id,
       name: c.name,
       slug: c.slug,
+      aliases: safeAliases,
+      industry: c.industry ?? "Teollisuus",
     };
     slugToCompany.set(c.slug, rec);
     if (c.business_id) businessIdToCompany.set(c.business_id, rec);
     return {
       name: c.name,
       slug: c.slug,
-      aliases: c.aliases ?? [],
+      aliases: safeAliases,
     };
   });
 
@@ -983,9 +1138,31 @@ async function runIngest(request: Request) {
     const candidate = candidateByUrl.get(item.source_url);
     if (!candidate) continue;
 
+    const articleText = `${candidate.title} ${candidate.snippet}`.trim();
+
     let matchedCompany = item.matched_slug
       ? slugToCompany.get(item.matched_slug)
       : undefined;
+
+    // Varmista sanarajoilla ja julkinen/yksityinen-suojalla, ettei LLM-osuma ole väärä osittainen osuma
+    if (matchedCompany) {
+      const verification = verifyCompanyMatchForArticle(
+        matchedCompany,
+        articleText
+      );
+      if (!verification.valid) {
+        console.warn(
+          "[Ingest] Hylätty epävarma/väärä yrityskohdistus:",
+          JSON.stringify({
+            title: candidate.title,
+            matched_slug: matchedCompany.slug,
+            company_name: matchedCompany.name,
+            reason: verification.reason,
+          })
+        );
+        matchedCompany = undefined;
+      }
+    }
 
     // 3. Automaattinen uusien suomalaisten työnantajien lisäys PRH YTJ v3 -rajapinnasta
     if (
@@ -998,9 +1175,17 @@ async function runIngest(request: Request) {
       (candidate.sourceType === "official" || candidate.sourceType === "news")
     ) {
       const rawCompanyName = item.unmatched_company_name.trim();
+      const rawStripped = stripLegalSuffix(rawCompanyName);
+      const rawAppearsInArticle =
+        matchesTermWithWordBoundary(articleText, rawCompanyName) ||
+        (rawStripped.length >= 4 &&
+          matchesTermWithWordBoundary(articleText, rawStripped));
+
       const cacheKey = rawCompanyName.toLowerCase();
 
-      if (prhLookupCache.has(cacheKey)) {
+      if (!rawAppearsInArticle) {
+        // Älä luo uutta YTJ-yritystä, jos nimeä ei löydy sanarajoilla itse uutistekstistä
+      } else if (prhLookupCache.has(cacheKey)) {
         matchedCompany = prhLookupCache.get(cacheKey) ?? undefined;
       } else {
         const ytj = await lookupPrhYtjCompany(rawCompanyName);
@@ -1009,8 +1194,14 @@ async function runIngest(request: Request) {
           // Tarkista löytyykö Y-tunnus jo kannasta (esim. eri aliaksella)
           const existingByBid = businessIdToCompany.get(ytj.business_id);
           if (existingByBid) {
-            matchedCompany = existingByBid;
-            prhLookupCache.set(cacheKey, existingByBid);
+            const existingCheck = verifyCompanyMatchForArticle(
+              existingByBid,
+              articleText
+            );
+            if (existingCheck.valid) {
+              matchedCompany = existingByBid;
+              prhLookupCache.set(cacheKey, existingByBid);
+            }
           } else {
             let baseSlug =
               slugifyFinnish(ytj.display_name) ||
@@ -1026,37 +1217,43 @@ async function runIngest(request: Request) {
               ytj.business_line
             );
 
-            const aliases = Array.from(
-              new Set(
-                [rawCompanyName, ytj.official_name, ytj.display_name].filter(
-                  (a) => a && a.toLowerCase() !== ytj.display_name.toLowerCase()
+            const aliases = sanitizeAliasesForDirectory(
+              Array.from(
+                new Set(
+                  [rawCompanyName, ytj.official_name, ytj.display_name].filter(
+                    (a) =>
+                      a && a.toLowerCase() !== ytj.display_name.toLowerCase()
+                  )
                 )
               )
             );
 
-            let insertRes = await supabase
-              .from("companies")
-              .upsert(
-                {
-                  business_id: ytj.business_id,
-                  name: ytj.display_name,
-                  slug: baseSlug,
-                  aliases,
-                  industry,
-                },
-                { onConflict: "business_id" }
-              )
-              .select("id, business_id, name, slug")
-              .single();
+            const candidateRecord: CompanyRecord = {
+              id: "",
+              business_id: ytj.business_id,
+              name: ytj.display_name,
+              slug: baseSlug,
+              aliases,
+              industry,
+            };
+            const ytjCheck = verifyCompanyMatchForArticle(
+              candidateRecord,
+              articleText
+            );
 
-            // Jos tietokannan CHECK-rajoite ei vielä salli uutta toimialaa ("Julkinen & Koulutus"),
-            // varmista tallennus perustoimialalla ("Kauppa & Palvelut")
-            if (
-              insertRes.error &&
-              insertRes.error.code === "23514" &&
-              industry === "Julkinen & Koulutus"
-            ) {
-              insertRes = await supabase
+            if (!ytjCheck.valid) {
+              console.warn(
+                "[Ingest] Hylätty epäsopiva PRH YTJ -kohdistus:",
+                JSON.stringify({
+                  title: candidate.title,
+                  query: rawCompanyName,
+                  ytj_name: ytj.official_name,
+                  reason: ytjCheck.reason,
+                })
+              );
+              prhLookupCache.set(cacheKey, null);
+            } else {
+              let insertRes = await supabase
                 .from("companies")
                 .upsert(
                   {
@@ -1064,31 +1261,69 @@ async function runIngest(request: Request) {
                     name: ytj.display_name,
                     slug: baseSlug,
                     aliases,
-                    industry: "Kauppa & Palvelut",
+                    industry,
                   },
                   { onConflict: "business_id" }
                 )
-                .select("id, business_id, name, slug")
+                .select("id, business_id, name, slug, aliases, industry")
                 .single();
-            }
 
-            if (insertRes.error || !insertRes.data) {
-              errors.push(
-                `[YTJ insert ${ytj.display_name}] ${insertRes.error?.message ?? "tuntematon virhe"}`
-              );
-              prhLookupCache.set(cacheKey, null);
-            } else {
-              const created: CompanyRecord = insertRes.data as CompanyRecord;
-              slugToCompany.set(created.slug, created);
-              businessIdToCompany.set(created.business_id, created);
-              prhLookupCache.set(cacheKey, created);
-              matchedCompany = created;
-              createdCompanies.push({
-                name: created.name,
-                slug: created.slug,
-                business_id: created.business_id,
-                industry,
-              });
+              // Jos tietokannan CHECK-rajoite ei vielä salli uutta toimialaa ("Julkinen & Koulutus"),
+              // varmista tallennus perustoimialalla ("Kauppa & Palvelut")
+              if (
+                insertRes.error &&
+                insertRes.error.code === "23514" &&
+                industry === "Julkinen & Koulutus"
+              ) {
+                insertRes = await supabase
+                  .from("companies")
+                  .upsert(
+                    {
+                      business_id: ytj.business_id,
+                      name: ytj.display_name,
+                      slug: baseSlug,
+                      aliases,
+                      industry: "Kauppa & Palvelut",
+                    },
+                    { onConflict: "business_id" }
+                  )
+                  .select("id, business_id, name, slug, aliases, industry")
+                  .single();
+              }
+
+              if (insertRes.error || !insertRes.data) {
+                errors.push(
+                  `[YTJ insert ${ytj.display_name}] ${insertRes.error?.message ?? "tuntematon virhe"}`
+                );
+                prhLookupCache.set(cacheKey, null);
+              } else {
+                const rawCreated = insertRes.data as {
+                  id: string;
+                  business_id: string;
+                  name: string;
+                  slug: string;
+                  aliases?: string[] | null;
+                  industry?: string | null;
+                };
+                const created: CompanyRecord = {
+                  id: rawCreated.id,
+                  business_id: rawCreated.business_id,
+                  name: rawCreated.name,
+                  slug: rawCreated.slug,
+                  aliases: sanitizeAliasesForDirectory(rawCreated.aliases),
+                  industry: rawCreated.industry ?? industry,
+                };
+                slugToCompany.set(created.slug, created);
+                businessIdToCompany.set(created.business_id, created);
+                prhLookupCache.set(cacheKey, created);
+                matchedCompany = created;
+                createdCompanies.push({
+                  name: created.name,
+                  slug: created.slug,
+                  business_id: created.business_id,
+                  industry,
+                });
+              }
             }
           }
         } else {

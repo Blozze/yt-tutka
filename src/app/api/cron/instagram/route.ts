@@ -13,6 +13,7 @@ const META_FETCH_TIMEOUT_MS = 20_000;
 const STATUS_POLL_INTERVAL_MS = 2_000;
 const MAX_STATUS_POLL_ATTEMPTS = 12; // 12 * 2 s = 24 s
 const COMPANY_DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 tuntia
+const SIGNAL_FRESHNESS_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 tuntia
 const CANDIDATE_FETCH_LIMIT = 50;
 
 const IG_HASHTAGS =
@@ -349,12 +350,16 @@ async function claimNextPublishableSignal(): Promise<{
   error: string | null;
 }> {
   const supabase = createAdminSupabaseClient();
+  const freshnessCutoff48hIso = new Date(
+    Date.now() - SIGNAL_FRESHNESS_WINDOW_MS
+  ).toISOString();
 
   const [bySeverityRes, byCompanyTempRes] = await Promise.all([
     supabase
       .from("signals")
       .select(CANDIDATE_SELECT)
       .is("ig_posted_at", null)
+      .gte("published_at", freshnessCutoff48hIso)
       .gte("severity", 80)
       .order("published_at", { ascending: false })
       .limit(CANDIDATE_FETCH_LIMIT),
@@ -362,6 +367,7 @@ async function claimNextPublishableSignal(): Promise<{
       .from("signals")
       .select(CANDIDATE_SELECT)
       .is("ig_posted_at", null)
+      .gte("published_at", freshnessCutoff48hIso)
       .gte("companies.current_temp", 80)
       .order("published_at", { ascending: false })
       .limit(CANDIDATE_FETCH_LIMIT),
