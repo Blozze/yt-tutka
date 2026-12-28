@@ -30,6 +30,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly",
       priority: 0.3,
     },
+    {
+      url: `${siteUrl}/tietosuoja`,
+      lastModified: latestUpdated,
+      changeFrequency: "monthly",
+      priority: 0.3,
+    },
   ];
 
   const supabase = createServerSupabaseClient();

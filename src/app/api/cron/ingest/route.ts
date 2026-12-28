@@ -9,6 +9,7 @@ import {
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { fetchAllCompanies } from "@/lib/supabase/companies";
 import { recalculateCompanyTemp } from "@/lib/supabase/rpc";
+import { sendSignalAlertEmail } from "@/lib/email";
 import {
   calibrateSignalSeverity,
   resolveEffectiveEventType,
@@ -33,6 +34,8 @@ const GEMINI_BATCH_SIZE = 20; // 20 uutista / erä -> vain 2 Gemini-kutsua per 4
 const BATCH_PAUSE_MS = 700;
 const RETRY_DELAYS_MS = [3_000, 6_000]; // 2 uudelleenyritystä: 3s / 6s
 const DEDUP_WINDOW_DAYS = 14;
+const ALERT_SEVERITY_THRESHOLD = 50; // Koholla / ennakkosignaali / aktiiviset muutosneuvottelut
+const ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 // Ensisijainen malliketju + varalla uudempi flash-lite, jos 2.5/2.0 palauttaa 404 uudella avaimella
 const GEMINI_MODEL_CHAIN = Array.from(
@@ -1531,17 +1534,28 @@ async function runIngest(request: Request) {
     updatedCompanyMap.set(draft.company.id, draft.company);
   }
 
+  interface InsertedSignalRow {
+    id: string;
+    company_id: string;
+    title: string;
+    ai_summary: string;
+    severity: number;
+    source_name: string;
+  }
+
   let inserted = 0;
+  let newlyInsertedSignals: InsertedSignalRow[] = [];
   if (rowsToInsert.length > 0) {
     const { data: insertedRows, error: insertError } = await supabase
       .from("signals")
       .upsert(rowsToInsert, { onConflict: "source_url", ignoreDuplicates: true })
-      .select("id, company_id");
+      .select("id, company_id, title, ai_summary, severity, source_name");
 
     if (insertError) {
       errors.push(`[DB insert] ${insertError.message}`);
     } else {
-      inserted = insertedRows?.length ?? rowsToInsert.length;
+      newlyInsertedSignals = (insertedRows ?? []) as InsertedSignalRow[];
+      inserted = newlyInsertedSignals.length;
     }
   }
 
@@ -1570,6 +1584,7 @@ async function runIngest(request: Request) {
     name: string;
     newTemp: number | null;
   }> = [];
+  const companyTempById = new Map<string, number>();
 
   for (const company of updatedCompanyMap.values()) {
     const { temp: newTemp, error: rpcError } = await recalculateCompanyTemp(
@@ -1579,11 +1594,112 @@ async function runIngest(request: Request) {
     if (rpcError) {
       errors.push(`[RPC ${company.slug}] ${rpcError}`);
     }
+    if (typeof newTemp === "number") {
+      companyTempById.set(company.id, newTemp);
+    }
     updatedCompanies.push({
       slug: company.slug,
       name: company.name,
       newTemp,
     });
+  }
+
+  // 9. Lähetä sähköpostihälytykset vahvistetuille tilaajille uusista merkittävistä signaaleista
+  //    (severity >= 50, max 1 hälytys / 24h / tilaaja). Koko osio try/catch-suojattu.
+  let alertsSent = 0;
+  try {
+    const alertSignalByCompanyId = new Map<string, InsertedSignalRow>();
+    for (const sig of newlyInsertedSignals) {
+      if (sig.severity < ALERT_SEVERITY_THRESHOLD) continue;
+      const existing = alertSignalByCompanyId.get(sig.company_id);
+      if (!existing || sig.severity > existing.severity) {
+        alertSignalByCompanyId.set(sig.company_id, sig);
+      }
+    }
+
+    if (alertSignalByCompanyId.size > 0) {
+      const cutoff24hIso = new Date(Date.now() - ALERT_COOLDOWN_MS).toISOString();
+      let resendMissing = false;
+
+      for (const [companyId, signal] of alertSignalByCompanyId.entries()) {
+        if (resendMissing) break;
+
+        const company = updatedCompanyMap.get(companyId);
+        if (!company) continue;
+
+        const { data: subscribers, error: subError } = await supabase
+          .from("company_alerts")
+          .select("id, email, company_slug, company_name, unsubscribe_token")
+          .eq("company_slug", company.slug)
+          .eq("verified", true)
+          .or(`last_notified_at.is.null,last_notified_at.lt.${cutoff24hIso}`);
+
+        if (subError) {
+          errors.push(`[Alerts query ${company.slug}] ${subError.message}`);
+          continue;
+        }
+
+        if (!subscribers || subscribers.length === 0) continue;
+
+        let temperature = companyTempById.get(companyId);
+        if (typeof temperature !== "number") {
+          const { data: tempRow } = await supabase
+            .from("companies")
+            .select("current_temp")
+            .eq("id", companyId)
+            .maybeSingle();
+          temperature =
+            typeof tempRow?.current_temp === "number"
+              ? tempRow.current_temp
+              : signal.severity;
+        }
+
+        for (const sub of subscribers) {
+          try {
+            const sendResult = await sendSignalAlertEmail({
+              to: sub.email,
+              companyName: company.name,
+              companySlug: company.slug,
+              title: signal.title,
+              summary: signal.ai_summary,
+              temperature,
+              sourceName: signal.source_name,
+              unsubscribeToken: sub.unsubscribe_token,
+            });
+
+            if (sendResult.skipped) {
+              resendMissing = true;
+              break;
+            }
+
+            if (sendResult.ok) {
+              alertsSent++;
+              const { error: notifyUpdateErr } = await supabase
+                .from("company_alerts")
+                .update({ last_notified_at: new Date().toISOString() })
+                .eq("id", sub.id);
+
+              if (notifyUpdateErr) {
+                errors.push(
+                  `[Alerts update ${company.slug}] ${notifyUpdateErr.message}`
+                );
+              }
+            }
+          } catch (subSendErr) {
+            const msg =
+              subSendErr instanceof Error
+                ? subSendErr.message
+                : String(subSendErr);
+            errors.push(`[Alerts send ${company.slug}] ${msg}`);
+          }
+        }
+      }
+    }
+  } catch (alertErr) {
+    const msg =
+      alertErr instanceof Error ? alertErr.message : String(alertErr);
+    console.error("[Ingest] Sähköpostihälytysten käsittely epäonnistui:", msg);
+    errors.push(`[Alerts] ${msg}`);
   }
 
   return jsonUtf8({
@@ -1596,6 +1712,7 @@ async function runIngest(request: Request) {
     skippedExisting,
     remainingUnprocessed,
     inserted,
+    alertsSent,
     createdCompanies,
     updatedCompanies,
     unmatchedSamples,

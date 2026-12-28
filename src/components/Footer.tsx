@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Radio, ShieldAlert, Info } from "lucide-react";
+import { Radio, ShieldAlert, ShieldCheck, Info } from "lucide-react";
 import { InstagramFollowCta } from "@/components/InstagramFollowCta";
 
 export function Footer() {
@@ -59,6 +59,15 @@ export function Footer() {
                   >
                     <ShieldAlert className="h-3.5 w-3.5" />
                     Oikaisupyyntö
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/tietosuoja"
+                    className="inline-flex items-center gap-1.5 text-[#0F172A] hover:text-[#059669] dark:text-[#F8FAFC] dark:hover:text-[#10B981] transition-colors"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Tietosuoja
                   </Link>
                 </li>
                 <li>

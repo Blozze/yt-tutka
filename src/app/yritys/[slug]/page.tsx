@@ -26,6 +26,7 @@ import {
   SignalTimeline,
 } from "@/components/SignalTimeline";
 import { PulseWidget } from "@/components/PulseWidget";
+import { CompanyAlertForm } from "@/components/CompanyAlertForm";
 import { InstagramFollowCta } from "@/components/InstagramFollowCta";
 
 export const dynamic = "force-dynamic";
@@ -247,6 +248,12 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           </div>
 
           <aside className="lg:col-span-4 space-y-6">
+            {/* Sähköpostihälytys työnantajalle */}
+            <CompanyAlertForm
+              companySlug={company.slug}
+              companyName={company.name}
+            />
+
             {/* 1-klikkauksen anonyymi Pulssi */}
             <PulseWidget
               companyId={company.id}
