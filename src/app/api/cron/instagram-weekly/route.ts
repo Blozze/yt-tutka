@@ -673,16 +673,34 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       });
     }
 
+    const getNormalizedTemp = (temp: number) =>
+      Math.max(0, Math.min(100, Math.round(temp)));
+
+    // Järjestä ehdokasyritykset ennen Top 5 -rajausta: nykyinen lämpötila DESC, severity DESC, published_at DESC
+    allActiveCompanies.sort((a, b) => {
+      const tempDiff =
+        getNormalizedTemp(b.company.current_temp) -
+        getNormalizedTemp(a.company.current_temp);
+      if (tempDiff !== 0) return tempDiff;
+      if (b.severity !== a.severity) return b.severity - a.severity;
+      return (
+        new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
+      );
+    });
+
     const topCompanies = allActiveCompanies.slice(0, MAX_COMPANIES_IN_CAROUSEL);
-    const criticalSignalsCount = resolvedSignals.filter(
-      (s) => s.severity >= 80
+    const criticalCompaniesCount = allActiveCompanies.filter(
+      (item) => getNormalizedTemp(item.company.current_temp) >= 80
     ).length;
     const busiestIndustry = getBusiestIndustry(resolvedSignals);
 
     // 3. Lukitse jakso etukäteen ennen Meta Graph API -kutsuja
     const { error: lockInsertError } = await supabase
       .from("ig_weekly_posts")
-      .insert({ week_key: weekKey });
+      .insert({
+        week_key: weekKey,
+        companies_count: topCompanies.length,
+      });
 
     if (lockInsertError) {
       if (lockInsertError.code === "23505") {
@@ -741,7 +759,7 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       week: String(isoWeek),
       dateRange,
       activeCount: String(allActiveCompanies.length),
-      criticalCount: String(criticalSignalsCount),
+      criticalCount: String(criticalCompaniesCount),
       topIndustry: busiestIndustry,
       count: String(topCompanies.length),
       t: cacheBust,
