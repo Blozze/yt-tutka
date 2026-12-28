@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { formatFinnishDate, getTempStyle } from "@/lib/temperature";
+import { buildInstagramCaption } from "@/lib/instagram-caption";
 import type { SignalEventType } from "@/types/database";
 
 export const runtime = "nodejs";
@@ -15,9 +15,6 @@ const MAX_STATUS_POLL_ATTEMPTS = 12; // 12 * 2 s = 24 s
 const COMPANY_DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 tuntia
 const SIGNAL_FRESHNESS_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 tuntia
 const CANDIDATE_FETCH_LIMIT = 50;
-
-const IG_HASHTAGS =
-  "#muutosneuvottelut #ytneuvottelut #työelämä #talous #suomi #rekrytointi";
 
 interface JoinedCompany {
   id: string;
@@ -144,44 +141,6 @@ function toResolvedCandidate(
     published_at: row.published_at,
     company,
   };
-}
-
-function buildInstagramCaption(candidate: ResolvedCandidate): string {
-  const temperature = Math.max(
-    0,
-    Math.min(100, Math.round(candidate.company.current_temp))
-  );
-  const isConcluded = candidate.event_type === "layoff_end";
-  const tempStyle = getTempStyle(temperature, isConcluded);
-
-  const indicator = isConcluded
-    ? "⚪"
-    : temperature >= 80
-      ? "🔴"
-      : temperature >= 60
-        ? "🟠"
-        : temperature >= 40
-          ? "🟡"
-          : "🟢";
-
-  const summary = (candidate.ai_summary || candidate.title || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 900);
-
-  const formattedDate = formatFinnishDate(candidate.published_at);
-
-  return [
-    `${indicator} ${candidate.company.name} — YT-lämpötila ${temperature}° (${tempStyle.shortLabel})`,
-    "",
-    summary,
-    "",
-    `Toimiala: ${candidate.company.industry}`,
-    `Lähde: ${candidate.source_name} (${formattedDate})`,
-    `Katso tarkemmat signaalit ja historia: yt-tutka.fi/yritys/${candidate.company.slug}`,
-    "",
-    IG_HASHTAGS,
-  ].join("\n");
 }
 
 function formatMetaError(

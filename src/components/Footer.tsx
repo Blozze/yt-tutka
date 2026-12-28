@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Radio, ShieldAlert, Info } from "lucide-react";
+import { InstagramFollowCta } from "@/components/InstagramFollowCta";
 
 export function Footer() {
   return (
@@ -81,7 +82,9 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-[#E2E8F0] dark:border-[#1E293B] pt-6 text-[11px] text-[#475569] dark:text-[#94A3B8]">
+        <InstagramFollowCta variant="compact" className="mt-8" />
+
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-[#E2E8F0] dark:border-[#1E293B] pt-6 text-[11px] text-[#475569] dark:text-[#94A3B8]">
           <p>
             © {new Date().getFullYear()} YT-tutka.fi — Kaikki oikeudet
             pidätetään.

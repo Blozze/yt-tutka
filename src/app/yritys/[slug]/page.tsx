@@ -26,6 +26,7 @@ import {
   SignalTimeline,
 } from "@/components/SignalTimeline";
 import { PulseWidget } from "@/components/PulseWidget";
+import { InstagramFollowCta } from "@/components/InstagramFollowCta";
 
 export const dynamic = "force-dynamic";
 
@@ -231,6 +232,9 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
             />
           </div>
         </section>
+
+        {/* Instagram-seuraamiskehote */}
+        <InstagramFollowCta />
 
         {/* Kronologinen Signaaliaikajana + Sivupalkki (Pulssi & Hillitty kumppanikortti) */}
         <section className="grid gap-6 lg:grid-cols-12 items-start">
