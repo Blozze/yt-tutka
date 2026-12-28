@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { fetchAllCompanies } from "@/lib/supabase/companies";
 import { SEED_COMPANIES } from "@/lib/seed-data";
 
 export const dynamic = "force-dynamic";
@@ -45,11 +46,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    const { data, error } = await supabase
-      .from("companies")
-      .select("slug, updated_at")
-      .order("current_temp", { ascending: false })
-      .limit(5000);
+    const { data, error } = await fetchAllCompanies<{
+      slug: string;
+      updated_at: string | null;
+      current_temp: number | null;
+    }>(supabase, "slug, updated_at, current_temp");
 
     if (error || !data || data.length === 0) {
       return [
@@ -63,8 +64,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ];
     }
 
+    const sortedCompanies = [...data].sort(
+      (a, b) => (b.current_temp ?? 0) - (a.current_temp ?? 0)
+    );
+
     let latestTimestamp = 0;
-    const companyEntries: MetadataRoute.Sitemap = data.map((row) => {
+    const companyEntries: MetadataRoute.Sitemap = sortedCompanies.map((row) => {
       const updatedDate = row.updated_at ? new Date(row.updated_at) : now;
       const ts = updatedDate.getTime();
       if (!Number.isNaN(ts) && ts > latestTimestamp) {

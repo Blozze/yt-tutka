@@ -5,6 +5,7 @@ dotenv.config({ path: ".env.local" });
 dotenv.config(); // fallback .env
 
 import { createAdminSupabaseClient } from "../src/lib/supabase/admin";
+import { fetchAllCompanies } from "../src/lib/supabase/companies";
 import { EXPANDED_EMPLOYERS } from "../src/lib/expanded-employers";
 
 async function main() {
@@ -13,9 +14,11 @@ async function main() {
   const supabase = createAdminSupabaseClient();
 
   // 1. Hae nykyiset yritykset kannasta (slug + business_id), jotta emme koske olemassa oleviin riveihin
-  const { data: existingRows, error: fetchError } = await supabase
-    .from("companies")
-    .select("slug, business_id, name");
+  const { data: existingRows, error: fetchError } = await fetchAllCompanies<{
+    slug: string;
+    business_id: string | null;
+    name: string;
+  }>(supabase, "slug, business_id, name");
 
   if (fetchError) {
     throw new Error(`Nykyisten yritysten haku epäonnistui: ${fetchError.message}`);
@@ -93,9 +96,9 @@ async function main() {
   }
 
   // 4. Tarkista lopullinen määrä ja toimialajakauma
-  const { data: finalRows, error: countError } = await supabase
-    .from("companies")
-    .select("industry");
+  const { data: finalRows, error: countError } = await fetchAllCompanies<{
+    industry: string;
+  }>(supabase, "industry");
 
   if (countError) {
     throw new Error(`Lopputarkistus epäonnistui: ${countError.message}`);

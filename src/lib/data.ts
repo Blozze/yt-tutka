@@ -1,4 +1,5 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { fetchAllCompanies } from "@/lib/supabase/companies";
 import { SEED_COMPANIES, SEED_SIGNALS } from "@/lib/seed-data";
 import { getTempStyle } from "@/lib/temperature";
 import { applyPredictiveTempRules } from "@/lib/scoring";
@@ -359,11 +360,7 @@ export async function getAllCompanies(): Promise<{
     const since12mDate = since12mIso.slice(0, 10);
 
     const [companiesRes, signalsRes, snapshotsRes, pulsesRes] = await Promise.all([
-      supabase
-        .from("companies")
-        .select(COMPANY_SELECT)
-        .order("current_temp", { ascending: false })
-        .order("name", { ascending: true }),
+      fetchAllCompanies<Company>(supabase, COMPANY_SELECT),
       supabase
         .from("signals")
         .select(

@@ -7,6 +7,7 @@ import {
   type FeedSource,
 } from "@/lib/sources";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { fetchAllCompanies } from "@/lib/supabase/companies";
 import { recalculateCompanyTemp } from "@/lib/supabase/rpc";
 import {
   calibrateSignalSeverity,
@@ -902,10 +903,15 @@ async function runIngest(request: Request) {
     },
   });
 
-  // 1. Hae kaikki seuratut yritykset
-  const { data: companiesData, error: companiesError } = await supabase
-    .from("companies")
-    .select("id, business_id, name, slug, aliases, industry");
+  // 1. Hae kaikki seuratut yritykset (sivutettuna 1 000 rivin erissä)
+  const { data: companiesData, error: companiesError } = await fetchAllCompanies<{
+    id: string;
+    business_id: string;
+    name: string;
+    slug: string;
+    aliases: string[] | null;
+    industry: string | null;
+  }>(supabase, "id, business_id, name, slug, aliases, industry");
 
   if (companiesError || !companiesData) {
     return jsonUtf8(
