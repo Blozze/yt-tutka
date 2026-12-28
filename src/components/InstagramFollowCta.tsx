@@ -1,9 +1,13 @@
+"use client";
+
 import { ArrowUpRight } from "lucide-react";
+import { trackEvent } from "@/lib/analytics";
 
 const INSTAGRAM_URL = "https://www.instagram.com/yt.tutka/";
 
 interface InstagramFollowCtaProps {
   variant?: "default" | "compact";
+  location?: string;
   className?: string;
 }
 
@@ -28,8 +32,16 @@ function InstagramIcon({ className }: { className?: string }) {
 
 export function InstagramFollowCta({
   variant = "default",
+  location,
   className = "",
 }: InstagramFollowCtaProps) {
+  const resolvedLocation =
+    location ?? (variant === "compact" ? "footer" : "company_page");
+
+  function handleInstagramClick() {
+    trackEvent("ig_cta_click", { location: resolvedLocation });
+  }
+
   if (variant === "compact") {
     return (
       <div
@@ -54,6 +66,7 @@ export function InstagramFollowCta({
           href={INSTAGRAM_URL}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleInstagramClick}
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#0F172A] bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-[#F8FAFC] hover:bg-[#1E293B] dark:border-[#38BDF8]/40 dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:hover:border-[#DD2A7B]/70 dark:hover:bg-[#1E293B] transition-colors"
         >
           <InstagramIcon className="h-3.5 w-3.5 text-[#F472B6]" />
@@ -89,6 +102,7 @@ export function InstagramFollowCta({
           href={INSTAGRAM_URL}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleInstagramClick}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#0F172A] bg-[#0F172A] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#F8FAFC] hover:bg-[#1E293B] dark:border-[#DD2A7B]/55 dark:bg-[#0B1120] dark:text-[#F8FAFC] dark:hover:border-[#DD2A7B] dark:hover:bg-[#1E293B] transition-colors"
         >
           <InstagramIcon className="h-4 w-4 text-[#F472B6]" />

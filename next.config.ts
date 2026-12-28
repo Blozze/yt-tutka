@@ -20,6 +20,11 @@ const nextConfig: NextConfig = {
         destination: "/",
         permanent: true,
       },
+      {
+        source: "/ig",
+        destination: "/?utm_source=instagram&utm_medium=bio",
+        permanent: false,
+      },
     ];
   },
 };

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import type { CompanyWithMetrics, TimeframeKey } from "@/types/database";
+import { resolveNewsSourceLabel, trackEvent } from "@/lib/analytics";
 import { formatTempChange, getTempStyle } from "@/lib/temperature";
 import { CompanyHistorySection } from "@/components/CompanyHistorySection";
 import { PulseWidget } from "@/components/PulseWidget";
@@ -192,6 +193,15 @@ export function CompanyQuickCard({
                           href={company.latest_source_url}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={() =>
+                            trackEvent("news_source_click", {
+                              company: company.slug,
+                              source: resolveNewsSourceLabel(
+                                company.latest_source_name,
+                                company.latest_source_url
+                              ),
+                            })
+                          }
                           className="inline-flex items-center gap-1 text-xs font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                         >
                           {company.latest_source_name || "Lähde"}

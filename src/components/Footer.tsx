@@ -82,7 +82,11 @@ export function Footer() {
           </div>
         </div>
 
-        <InstagramFollowCta variant="compact" className="mt-8" />
+        <InstagramFollowCta
+          variant="compact"
+          location="footer"
+          className="mt-8"
+        />
 
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-[#E2E8F0] dark:border-[#1E293B] pt-6 text-[11px] text-[#475569] dark:text-[#94A3B8]">
           <p>

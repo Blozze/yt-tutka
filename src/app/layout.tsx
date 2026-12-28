@@ -75,6 +75,7 @@ export default function RootLayout({
         <Script
           src="https://cloud.umami.is/script.js"
           data-website-id="47cbd0ec-1cf6-4c5b-baf0-c46fcb8c5dd0"
+          data-domains="yt-tutka.fi"
           strategy="afterInteractive"
         />
       </body>

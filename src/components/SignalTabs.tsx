@@ -10,11 +10,13 @@ import {
   Tag,
 } from "lucide-react";
 import type { Signal } from "@/types/database";
+import { resolveNewsSourceLabel, trackEvent } from "@/lib/analytics";
 import { formatFinnishDate, getTempStyle } from "@/lib/temperature";
 
 interface SignalTabsProps {
   signals: Signal[];
   companyName: string;
+  companySlug?: string;
 }
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -34,7 +36,11 @@ function formatEventType(eventType: string): string {
   );
 }
 
-export function SignalTabs({ signals, companyName }: SignalTabsProps) {
+export function SignalTabs({
+  signals,
+  companyName,
+  companySlug,
+}: SignalTabsProps) {
   const [activeTab, setActiveTab] = useState<"verified" | "social">("verified");
 
   const verifiedSignals = signals.filter(
@@ -189,6 +195,15 @@ export function SignalTabs({ signals, companyName }: SignalTabsProps) {
                     href={signal.source_url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() =>
+                      trackEvent("news_source_click", {
+                        company: companySlug ?? companyName,
+                        source: resolveNewsSourceLabel(
+                          signal.source_name,
+                          signal.source_url
+                        ),
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 hover:text-sky-900 dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                   >
                     Lue alkuperäinen lähde ({signal.source_name})

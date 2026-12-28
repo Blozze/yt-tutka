@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import {
   Building2,
@@ -8,6 +10,7 @@ import {
   Tag,
 } from "lucide-react";
 import type { RecentSignalItem } from "@/lib/data";
+import { resolveNewsSourceLabel, trackEvent } from "@/lib/analytics";
 import { formatFinnishDate, getTempStyle } from "@/lib/temperature";
 
 interface RecentSignalsFeedProps {
@@ -121,6 +124,15 @@ export function RecentSignalsFeed({ signals }: RecentSignalsFeedProps) {
                   href={signal.source_url}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent("news_source_click", {
+                      company: signal.company_slug,
+                      source: resolveNewsSourceLabel(
+                        signal.source_name,
+                        signal.source_url
+                      ),
+                    })
+                  }
                   className="inline-flex items-center gap-1 font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                 >
                   Alkuperäinen lähde

@@ -234,12 +234,16 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
         </section>
 
         {/* Instagram-seuraamiskehote */}
-        <InstagramFollowCta />
+        <InstagramFollowCta location="company_page" />
 
         {/* Kronologinen Signaaliaikajana + Sivupalkki (Pulssi & Hillitty kumppanikortti) */}
         <section className="grid gap-6 lg:grid-cols-12 items-start">
           <div className="lg:col-span-8">
-            <SignalTimeline signals={signals} companyName={company.name} />
+            <SignalTimeline
+              signals={signals}
+              companyName={company.name}
+              companySlug={company.slug}
+            />
           </div>
 
           <aside className="lg:col-span-4 space-y-6">

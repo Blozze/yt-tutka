@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Radio, Search, X, ArrowUpRight, ShieldAlert } from "lucide-react";
 import type { CompanyWithMetrics } from "@/types/database";
 import { getTempStyle } from "@/lib/temperature";
+import { trackEvent } from "@/lib/analytics";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface NavbarProps {
@@ -21,6 +22,7 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastLoggedMissRef = useRef<string | null>(null);
+  const lastTrackedNoResultsRef = useRef<string | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -78,6 +80,31 @@ export function Navbar({ companies, isDemoMode = false }: NavbarProps) {
 
     return () => clearTimeout(timer);
   }, [query, normalizedQuery, results.length]);
+
+  // Umami-tapahtuma tyhjille yrityshauille (800 ms debounce, >= 3 merkkiä, 0 tulosta, ei duplikaattia peräkkäin)
+  useEffect(() => {
+    const cleanedQuery = query
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase()
+      .slice(0, 60);
+
+    if (cleanedQuery.length < 3 || results.length > 0) {
+      return;
+    }
+    if (lastTrackedNoResultsRef.current === cleanedQuery) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (lastTrackedNoResultsRef.current === cleanedQuery) return;
+      lastTrackedNoResultsRef.current = cleanedQuery;
+      trackEvent("search_no_results", { query: cleanedQuery });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [query, results.length]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {

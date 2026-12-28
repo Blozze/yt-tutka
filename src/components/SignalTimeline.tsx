@@ -15,6 +15,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { CompanyPhase, Signal, SignalStage } from "@/types/database";
+import { resolveNewsSourceLabel, trackEvent } from "@/lib/analytics";
 import { classifySignalStage, getSignalSpecificLabel } from "@/lib/scoring";
 import { formatFinnishDate } from "@/lib/temperature";
 
@@ -27,6 +28,7 @@ interface CompanyPhaseStepperProps {
 interface SignalTimelineProps {
   signals: Signal[];
   companyName: string;
+  companySlug: string;
 }
 
 const PHASE_STEPS: Array<{
@@ -271,7 +273,11 @@ type TimelineFilter = "all" | "early_warning" | "active_yt" | "finished_yt" | "s
 /**
  * Kronologinen pystysuuntainen Signaaliaikajana yrityssivulle (tuorein ylimpänä).
  */
-export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
+export function SignalTimeline({
+  signals,
+  companyName,
+  companySlug,
+}: SignalTimelineProps) {
   const [filter, setFilter] = useState<TimelineFilter>("all");
 
   const enrichedSignals = useMemo(() => {
@@ -548,6 +554,15 @@ export function SignalTimeline({ signals, companyName }: SignalTimelineProps) {
                         href={signal.source_url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() =>
+                          trackEvent("news_source_click", {
+                            company: companySlug,
+                            source: resolveNewsSourceLabel(
+                              signal.source_name,
+                              signal.source_url
+                            ),
+                          })
+                        }
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                       >
                         Avaa alkuperäinen uutinen

@@ -26,6 +26,7 @@ import type {
   SignalEventType,
 } from "@/types/database";
 import { classifySignalStage, getSignalSpecificLabel } from "@/lib/scoring";
+import { resolveNewsSourceLabel, trackEvent } from "@/lib/analytics";
 import { formatRelativeDaysAgoFi } from "@/lib/history";
 import { formatFinnishDate, getTempStyle } from "@/lib/temperature";
 
@@ -579,6 +580,15 @@ export function CompanyHistorySection({
                             href={sig.source_url}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() =>
+                              trackEvent("news_source_click", {
+                                company: company.slug,
+                                source: resolveNewsSourceLabel(
+                                  sig.source_name,
+                                  sig.source_url
+                                ),
+                              })
+                            }
                             className="inline-flex items-center gap-1 text-[10px] font-medium text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] transition-colors"
                           >
                             {sig.source_name}
