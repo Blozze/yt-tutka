@@ -73,8 +73,26 @@ async function loadInterFonts(): Promise<FontConfig[] | undefined> {
   return fonts;
 }
 
+/**
+ * Varmistaa, että kuvakorttiin piirrettävä teksti sisältää vain
+ * Inter Latin -fontin tukemia merkkejä (estää puuttuvat glyfit).
+ */
+function sanitizeCardText(raw: string): string {
+  return cleanTextForCaption(raw)
+    .replace(/≥/g, ">=")
+    .replace(/≤/g, "<=")
+    .replace(/→/g, "->")
+    .replace(/←/g, "<-")
+    .replace(
+      /[^\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g,
+      ""
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function truncateClean(text: string, maxChars: number): string {
-  const normalized = cleanTextForCaption(text);
+  const normalized = sanitizeCardText(text);
   if (normalized.length <= maxChars) return normalized;
   const sliced = normalized.slice(0, maxChars - 1);
   const lastSpace = sliced.lastIndexOf(" ");
@@ -136,7 +154,7 @@ function parseIntParam(
 }
 
 function normalizeRank(raw: string | null): string {
-  const cleaned = cleanTextForCaption(raw || "");
+  const cleaned = sanitizeCardText(raw || "");
   if (!cleaned) return "#1";
   return cleaned.startsWith("#") ? cleaned : `#${cleaned}`;
 }
@@ -269,10 +287,10 @@ function BrandHeader({
 
 function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
   const week =
-    cleanTextForCaption(params.get("week") || "") ||
+    sanitizeCardText(params.get("week") || "") ||
     String(getCurrentIsoWeekNumber());
   const dateRange =
-    cleanTextForCaption(params.get("dateRange") || "") ||
+    sanitizeCardText(params.get("dateRange") || "") ||
     getDefaultDateRange();
   const activeCount = parseIntParam(
     params.get("activeCount") ?? params.get("companies"),
@@ -495,11 +513,11 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
                   color: "#CBD5E1",
                 }}
               >
-                signaalia viime 7 pv
+                yritystä viime 7 pv
               </span>
             </div>
 
-            {/* Kortti 2: Kriittiset signaalit >= 80° */}
+            {/* Kortti 2: Kriittiset signaalit (80°+) */}
             <div
               style={{
                 flex: 1,
@@ -534,7 +552,7 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
                   color: "#94A3B8",
                 }}
               >
-                KRIITTISIÄ (≥ 80°)
+                KRIITTISIÄ (80°+)
               </span>
               <span
                 style={{
@@ -638,16 +656,37 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
             padding: "24px 30px",
           }}
         >
-          <span
+          <div
             style={{
-              fontSize: "27px",
-              fontWeight: 700,
-              color: "#F8FAFC",
-              letterSpacing: "-0.01em",
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
             }}
           >
-            {`Pyyhkäise nähdäksesi Top ${topCount} →`}
-          </span>
+            <span
+              style={{
+                fontSize: "27px",
+                fontWeight: 700,
+                color: "#F8FAFC",
+                letterSpacing: "-0.01em",
+              }}
+            >
+              {`Pyyhkäise nähdäksesi Top ${topCount}`}
+            </span>
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#F8FAFC"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 12h14" />
+              <path d="m13 5 7 7-7 7" />
+            </svg>
+          </div>
           <span
             style={{
               fontSize: "26px",
@@ -682,7 +721,7 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
     100
   );
   const eventTypeParam = (params.get("eventType") || "") as SignalEventType;
-  const rawStatus = cleanTextForCaption(params.get("status") || "");
+  const rawStatus = sanitizeCardText(params.get("status") || "");
   const isConcluded =
     eventTypeParam === "layoff_end" ||
     rawStatus.toLowerCase().includes("päättyneet");
@@ -700,7 +739,7 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
   const source =
     truncateClean(params.get("source") || "YT-tutka.fi", 36) || "YT-tutka.fi";
   const dateText =
-    cleanTextForCaption(params.get("date") || "") ||
+    sanitizeCardText(params.get("date") || "") ||
     new Intl.DateTimeFormat("fi-FI", {
       day: "numeric",
       month: "numeric",
@@ -1121,7 +1160,7 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
 }
 
 function renderCtaSlide(params: URLSearchParams, fonts?: FontConfig[]) {
-  const weekParam = cleanTextForCaption(params.get("week") || "");
+  const weekParam = sanitizeCardText(params.get("week") || "");
   const rightBadge = weekParam ? `VIIKON KATSAUS • VK ${weekParam}` : "REAALIAIKAINEN SEURANTA";
 
   return (
