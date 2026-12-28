@@ -87,7 +87,14 @@ CREATE TABLE IF NOT EXISTS public.processed_urls (
   processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 7. Käyttöoikeudet Supabasen API-rooleille
+-- 7. ig_weekly_posts (viikoittaisten Instagram-karusellien duplikaattiesto ja julkaisuloki)
+CREATE TABLE IF NOT EXISTS public.ig_weekly_posts (
+  week_key TEXT PRIMARY KEY,
+  ig_media_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 8. Käyttöoikeudet Supabasen API-rooleille
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
