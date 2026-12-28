@@ -15,11 +15,31 @@ const META_FETCH_TIMEOUT_MS = 20_000;
 const STATUS_POLL_INTERVAL_MS = 2_000;
 const MAX_STATUS_POLL_ATTEMPTS = 12; // 12 * 2 s = 24 s
 const LOOKBACK_DAYS = 7;
+const MONTHLY_LOOKBACK_DAYS = 30;
+const MIN_LOOKBACK_DAYS = 1;
+const MAX_LOOKBACK_DAYS = 90;
 const MIN_WEEKLY_SEVERITY = 50;
 const MIN_COMPANIES_FOR_CAROUSEL = 2;
 const MAX_COMPANIES_IN_CAROUSEL = 5;
 const WEEKLY_HASHTAGS =
   "#yttutka #muutosneuvottelut #ytneuvottelut #työelämä #suomi";
+
+type RecapMode = "weekly" | "monthly";
+
+const FINNISH_MONTH_GENITIVES = [
+  "Tammikuun",
+  "Helmikuun",
+  "Maaliskuun",
+  "Huhtikuun",
+  "Toukokuun",
+  "Kesäkuun",
+  "Heinäkuun",
+  "Elokuun",
+  "Syyskuun",
+  "Lokakuun",
+  "Marraskuun",
+  "Joulukuun",
+] as const;
 
 interface JoinedCompany {
   id: string;
@@ -146,12 +166,20 @@ function toResolvedSignal(row: WeeklySignalRow): ResolvedWeeklySignal | null {
 }
 
 /**
- * Laskee kuluvan ISO-8601-viikkotunnuksen (`YYYY-WXX`) ja 7 päivän päivämäärävälin
- * Suomen aikavyöhykkeessä (Europe/Helsinki).
+ * Laskee kuluvan ISO-8601-viikkotunnuksen (`YYYY-WXX`), kuukauden tiedot ja
+ * halutun päivämäärävälin Suomen aikavyöhykkeessä (Europe/Helsinki).
  */
-function getHelsinkiWeekInfo(now = new Date()): {
+function getHelsinkiRecapInfo(
+  mode: RecapMode,
+  days: number,
+  now = new Date()
+): {
+  year: number;
+  month: number;
+  monthGenitive: string;
   isoYear: number;
   isoWeek: number;
+  isoWeekKey: string;
   weekKey: string;
   dateRange: string;
 } {
@@ -162,9 +190,15 @@ function getHelsinkiWeekInfo(now = new Date()): {
     day: "2-digit",
   }).formatToParts(now);
 
-  const year = Number(parts.find((p) => p.type === "year")?.value ?? now.getUTCFullYear());
-  const month = Number(parts.find((p) => p.type === "month")?.value ?? now.getUTCMonth() + 1);
-  const day = Number(parts.find((p) => p.type === "day")?.value ?? now.getUTCDate());
+  const year = Number(
+    parts.find((p) => p.type === "year")?.value ?? now.getUTCFullYear()
+  );
+  const month = Number(
+    parts.find((p) => p.type === "month")?.value ?? now.getUTCMonth() + 1
+  );
+  const day = Number(
+    parts.find((p) => p.type === "day")?.value ?? now.getUTCDate()
+  );
 
   const localUtcDate = new Date(Date.UTC(year, month - 1, day));
   const dayNum = localUtcDate.getUTCDay() || 7; // Ma = 1 .. Su = 7
@@ -176,13 +210,48 @@ function getHelsinkiWeekInfo(now = new Date()): {
   const isoWeek = Math.ceil(
     ((thursday.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7
   );
-  const weekKey = `${isoYear}-W${String(isoWeek).padStart(2, "0")}`;
+  const isoWeekKey = `${isoYear}-W${String(isoWeek).padStart(2, "0")}`;
+  const monthGenitive =
+    FINNISH_MONTH_GENITIVES[Math.max(0, Math.min(11, month - 1))] ?? "Kuukauden";
 
-  const rangeStart = new Date(localUtcDate.getTime() - 6 * 86_400_000);
+  const weekKey =
+    mode === "monthly"
+      ? `${year}-M${String(month).padStart(2, "0")}`
+      : days !== LOOKBACK_DAYS
+        ? `${isoWeekKey}-${days}d`
+        : isoWeekKey;
+
+  const spanDays = Math.max(1, days) - 1;
+  const rangeStart = new Date(localUtcDate.getTime() - spanDays * 86_400_000);
   const fmtFiDayMonth = (d: Date) => `${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
   const dateRange = `${fmtFiDayMonth(rangeStart)}–${fmtFiDayMonth(localUtcDate)}`;
 
-  return { isoYear, isoWeek, weekKey, dateRange };
+  return {
+    year,
+    month,
+    monthGenitive,
+    isoYear,
+    isoWeek,
+    isoWeekKey,
+    weekKey,
+    dateRange,
+  };
+}
+
+function parseRecapQuery(request: Request): { mode: RecapMode; days: number } {
+  const { searchParams } = new URL(request.url);
+  const rawMode = searchParams.get("mode")?.trim().toLowerCase();
+  const mode: RecapMode = rawMode === "monthly" ? "monthly" : "weekly";
+  const defaultDays =
+    mode === "monthly" ? MONTHLY_LOOKBACK_DAYS : LOOKBACK_DAYS;
+
+  const rawDays = searchParams.get("days")?.trim();
+  const parsedDays = rawDays ? Number.parseInt(rawDays, 10) : Number.NaN;
+  const days = Number.isFinite(parsedDays)
+    ? Math.max(MIN_LOOKBACK_DAYS, Math.min(MAX_LOOKBACK_DAYS, parsedDays))
+    : defaultDays;
+
+  return { mode, days };
 }
 
 function formatMetaError(
@@ -381,10 +450,13 @@ function getBusiestIndustry(signals: ResolvedWeeklySignal[]): string {
 }
 
 function buildWeeklyCaption(params: {
+  mode: RecapMode;
   week: number;
+  year: number;
+  monthGenitive: string;
   items: ResolvedWeeklySignal[];
 }): string {
-  const { week, items } = params;
+  const { mode, week, year, monthGenitive, items } = params;
 
   const rankedLines = items.map((item, idx) => {
     const cleanCompany = cleanTextForCaption(
@@ -397,8 +469,13 @@ function buildWeeklyCaption(params: {
     return `${idx + 1}. ${cleanCompany} — ${temp}°`;
   });
 
+  const headline =
+    mode === "monthly"
+      ? `📊 ${monthGenitive} YT-katsaus ${year}: ${items.length} työnantajaa seurannassa`
+      : `📊 Viikon YT-katsaus (VK ${week}): ${items.length} työnantajaa seurannassa`;
+
   const sections = [
-    `📊 Viikon YT-katsaus (VK ${week}): ${items.length} työnantajaa seurannassa`,
+    headline,
     rankedLines.join("\n"),
     [
       "🔎 Tarkista kaikkien työnantajien YT-lämpötilat, signaalit ja historia: yt-tutka.fi (linkki biossa).",
@@ -464,13 +541,20 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
   }
 
   const supabase = createAdminSupabaseClient();
-  const { isoWeek, weekKey, dateRange } = getHelsinkiWeekInfo();
+  const { mode, days } = parseRecapQuery(request);
+  const { year, monthGenitive, isoWeek, weekKey, dateRange } =
+    getHelsinkiRecapInfo(mode, days);
+
+  console.log(
+    "[IG Weekly Cron] Käynnistetään ajo:",
+    JSON.stringify({ mode, days, week_key: weekKey, date_range: dateRange })
+  );
 
   let weekLocked = false;
   let publishedSuccessfully = false;
 
   try {
-    // 1. Tarkista onko viikolle jo julkaistu katsaus
+    // 1. Tarkista onko jaksolle jo julkaistu katsaus
     const { data: existingPost, error: existingError } = await supabase
       .from("ig_weekly_posts")
       .select("week_key, ig_media_id")
@@ -492,18 +576,30 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
     }
 
     if (existingPost) {
+      console.log(
+        "[IG Weekly Cron] Ohitettu (skipped):",
+        JSON.stringify({
+          reason: "already_posted",
+          mode,
+          days,
+          week_key: weekKey,
+          ig_media_id: existingPost.ig_media_id ?? null,
+        })
+      );
       return jsonUtf8({
         ok: true,
         skipped: true,
         reason: "already_posted",
+        mode,
+        days,
         week_key: weekKey,
         ig_media_id: existingPost.ig_media_id ?? null,
       });
     }
 
-    // 2. Hae viimeisen 7 päivän signaalit (severity >= 50)
+    // 2. Hae viimeisen `days` päivän signaalit (severity >= 50)
     const lookbackIso = new Date(
-      Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+      Date.now() - days * 24 * 60 * 60 * 1000
     ).toISOString();
 
     const { data: rawRows, error: signalsError } = await supabase
@@ -556,10 +652,22 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
     const allActiveCompanies = Array.from(bestByCompany.values());
 
     if (allActiveCompanies.length < MIN_COMPANIES_FOR_CAROUSEL) {
+      console.log(
+        "[IG Weekly Cron] Ohitettu (skipped):",
+        JSON.stringify({
+          reason: "too_few_signals",
+          mode,
+          days,
+          week_key: weekKey,
+          company_count: allActiveCompanies.length,
+        })
+      );
       return jsonUtf8({
         ok: true,
         skipped: true,
         reason: "too_few_signals",
+        mode,
+        days,
         week_key: weekKey,
         company_count: allActiveCompanies.length,
       });
@@ -571,17 +679,28 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
     ).length;
     const busiestIndustry = getBusiestIndustry(resolvedSignals);
 
-    // 3. Lukitse viikko etukäteen ennen Meta Graph API -kutsuja
+    // 3. Lukitse jakso etukäteen ennen Meta Graph API -kutsuja
     const { error: lockInsertError } = await supabase
       .from("ig_weekly_posts")
       .insert({ week_key: weekKey });
 
     if (lockInsertError) {
       if (lockInsertError.code === "23505") {
+        console.log(
+          "[IG Weekly Cron] Ohitettu (skipped):",
+          JSON.stringify({
+            reason: "already_posted",
+            mode,
+            days,
+            week_key: weekKey,
+          })
+        );
         return jsonUtf8({
           ok: true,
           skipped: true,
           reason: "already_posted",
+          mode,
+          days,
           week_key: weekKey,
         });
       }
@@ -603,6 +722,19 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
     // 4. Rakenna karusellin diojen kuva-URL:t (kansi + 2–5 yritysdiaa + CTA-dia)
     const baseUrl = getPublicBaseUrl();
     const cacheBust = String(Date.now());
+    const monthlyBadge =
+      mode === "monthly"
+        ? `${monthGenitive.toUpperCase()} YT-KATSAUS • ${year}`
+        : null;
+
+    const appendModeParams = (params: URLSearchParams) => {
+      if (mode === "monthly") {
+        params.set("mode", "monthly");
+        params.set("days", String(days));
+      } else if (days !== LOOKBACK_DAYS) {
+        params.set("days", String(days));
+      }
+    };
 
     const coverParams = new URLSearchParams({
       slide: "cover",
@@ -614,6 +746,10 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       count: String(topCompanies.length),
       t: cacheBust,
     });
+    appendModeParams(coverParams);
+    if (monthlyBadge) {
+      coverParams.set("badge", monthlyBadge);
+    }
 
     const itemUrls = topCompanies.map((item, idx) => {
       const temp = Math.max(
@@ -625,7 +761,9 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       const shortCompanyName = cleanTextForCaption(
         formatShortCompanyName(item.company.name) || item.company.name
       );
-      const cleanHeadline = cleanTextForCaption(item.title || item.ai_summary || "");
+      const cleanHeadline = cleanTextForCaption(
+        item.title || item.ai_summary || ""
+      );
       const cleanSource = cleanTextForCaption(item.source_name || "YT-tutka.fi");
 
       const itemParams = new URLSearchParams({
@@ -641,6 +779,7 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
         date: formatFinnishDate(item.published_at),
         t: cacheBust,
       });
+      appendModeParams(itemParams);
 
       return `${baseUrl}/api/ig/weekly?${itemParams.toString()}`;
     });
@@ -650,6 +789,10 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       week: String(isoWeek),
       t: cacheBust,
     });
+    appendModeParams(ctaParams);
+    if (monthlyBadge) {
+      ctaParams.set("badge", monthlyBadge);
+    }
 
     const slideUrls = [
       `${baseUrl}/api/ig/weekly?${coverParams.toString()}`,
@@ -718,7 +861,10 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
 
     // 7. Vaihe 3: Luo karusellin pääkontti (media_type=CAROUSEL, children, caption)
     const caption = buildWeeklyCaption({
+      mode,
       week: isoWeek,
+      year,
+      monthGenitive,
       items: topCompanies,
     });
 
@@ -814,26 +960,33 @@ async function runWeeklyCarouselPublish(request: Request): Promise<NextResponse>
       console.warn(
         "[IG Weekly Cron] Karuselli julkaistu, mutta ig_media_id-päivitys epäonnistui:",
         JSON.stringify({
+          mode,
+          days,
           week_key: weekKey,
           media_id: mediaId,
           error: updateError.message,
         })
       );
-    } else {
-      console.info(
-        "[IG Weekly Cron] Viikon YT-katsaus julkaistu Instagramiin:",
-        JSON.stringify({
-          week_key: weekKey,
-          ig_media_id: mediaId,
-          slides: slideUrls.length,
-          companies: topCompanies.map((c) => c.company.name),
-        })
-      );
     }
+
+    console.log(
+      "[IG Weekly Cron] Julkaistu (published):",
+      JSON.stringify({
+        mode,
+        days,
+        week_key: weekKey,
+        date_range: dateRange,
+        ig_media_id: mediaId,
+        slides: slideUrls.length,
+        companies: topCompanies.map((c) => c.company.name),
+      })
+    );
 
     return jsonUtf8({
       ok: true,
       published: true,
+      mode,
+      days,
       week_key: weekKey,
       date_range: dateRange,
       ig_media_id: mediaId,

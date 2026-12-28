@@ -123,6 +123,55 @@ function getStatusDescription(temp: number, isConcluded: boolean): string {
   return "Ei tuoreita YT-signaaleja";
 }
 
+type RecapMode = "weekly" | "monthly";
+
+const FINNISH_MONTH_GENITIVES = [
+  "Tammikuun",
+  "Helmikuun",
+  "Maaliskuun",
+  "Huhtikuun",
+  "Toukokuun",
+  "Kesäkuun",
+  "Heinäkuun",
+  "Elokuun",
+  "Syyskuun",
+  "Lokakuun",
+  "Marraskuun",
+  "Joulukuun",
+] as const;
+
+function parseRecapMode(raw: string | null): RecapMode {
+  return raw?.trim().toLowerCase() === "monthly" ? "monthly" : "weekly";
+}
+
+function getHelsinkiDateParts(now = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  monthGenitive: string;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Helsinki",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+
+  const year = Number(
+    parts.find((p) => p.type === "year")?.value ?? now.getUTCFullYear()
+  );
+  const month = Number(
+    parts.find((p) => p.type === "month")?.value ?? now.getUTCMonth() + 1
+  );
+  const day = Number(
+    parts.find((p) => p.type === "day")?.value ?? now.getUTCDate()
+  );
+  const monthGenitive =
+    FINNISH_MONTH_GENITIVES[Math.max(0, Math.min(11, month - 1))] ?? "Kuukauden";
+
+  return { year, month, day, monthGenitive };
+}
+
 function getCurrentIsoWeekNumber(): number {
   const now = new Date();
   const d = new Date(
@@ -134,9 +183,11 @@ function getCurrentIsoWeekNumber(): number {
   return Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
 }
 
-function getDefaultDateRange(): string {
-  const end = new Date();
-  const start = new Date(end.getTime() - 6 * 24 * 60 * 60 * 1000);
+function getDefaultDateRange(days = 7): string {
+  const { year, month, day } = getHelsinkiDateParts();
+  const end = new Date(Date.UTC(year, month - 1, day));
+  const spanDays = Math.max(1, days) - 1;
+  const start = new Date(end.getTime() - spanDays * 24 * 60 * 60 * 1000);
   const fmt = (d: Date) => `${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
   return `${fmt(start)}–${fmt(end)}`;
 }
@@ -286,12 +337,39 @@ function BrandHeader({
 }
 
 function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
+  const mode = parseRecapMode(params.get("mode"));
+  const days = parseIntParam(
+    params.get("days"),
+    mode === "monthly" ? 30 : 7,
+    1,
+    90
+  );
+  const { year, monthGenitive } = getHelsinkiDateParts();
   const week =
     sanitizeCardText(params.get("week") || "") ||
     String(getCurrentIsoWeekNumber());
   const dateRange =
     sanitizeCardText(params.get("dateRange") || "") ||
-    getDefaultDateRange();
+    getDefaultDateRange(days);
+
+  const defaultBadge =
+    mode === "monthly"
+      ? `${monthGenitive.toUpperCase()} YT-KATSAUS • ${year}`
+      : `VIIKON YT-KATSAUS • VK ${week}`;
+  const coverBadge =
+    sanitizeCardText(params.get("badge") || "") || defaultBadge;
+
+  const defaultTitle =
+    mode === "monthly"
+      ? "Kuukauden seuratuimmat työnantajat"
+      : "Viikon seuratuimmat työnantajat";
+  const coverTitle =
+    truncateClean(params.get("title") || "", 60) || defaultTitle;
+
+  const periodSubtitle =
+    sanitizeCardText(params.get("periodLabel") || "") ||
+    `Seurantajakso ${dateRange}`;
+
   const activeCount = parseIntParam(
     params.get("activeCount") ?? params.get("companies"),
     5,
@@ -402,7 +480,7 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
                 color: "#34D399",
               }}
             >
-              {`VIIKON YT-KATSAUS • VK ${week}`}
+              {coverBadge}
             </span>
           </div>
         </div>
@@ -429,7 +507,7 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
               color: "#FFFFFF",
             }}
           >
-            Viikon seuratuimmat työnantajat
+            {coverTitle}
           </div>
           <span
             style={{
@@ -438,7 +516,7 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
               color: "#94A3B8",
             }}
           >
-            {`Seurantajakso ${dateRange}`}
+            {periodSubtitle}
           </span>
         </div>
 
@@ -513,7 +591,7 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
                   color: "#CBD5E1",
                 }}
               >
-                yritystä viime 7 pv
+                {`yritystä viime ${days} pv`}
               </span>
             </div>
 
@@ -703,7 +781,13 @@ function renderCoverSlide(params: URLSearchParams, fonts?: FontConfig[]) {
 }
 
 function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
+  const mode = parseRecapMode(params.get("mode"));
   const rank = normalizeRank(params.get("rank"));
+  const rankBadge =
+    sanitizeCardText(params.get("badge") || "") ||
+    (mode === "monthly" ? `TOP ${rank}` : `VIIKON ${rank}`);
+  const signalSectionLabel =
+    mode === "monthly" ? "KUUKAUDEN PÄÄSIGNAALI" : "VIIKON PÄÄSIGNAALI";
   const companyName =
     truncateClean(
       params.get("company") ?? params.get("name") ?? "Työnantaja",
@@ -844,7 +928,7 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
               color: "#F8FAFC",
             }}
           >
-            {`VIIKON ${rank}`}
+            {rankBadge}
           </div>
 
           <div
@@ -1068,7 +1152,7 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
               color: "#94A3B8",
             }}
           >
-            VIIKON PÄÄSIGNAALI
+            {signalSectionLabel}
           </span>
           <div
             style={{
@@ -1160,8 +1244,17 @@ function renderItemSlide(params: URLSearchParams, fonts?: FontConfig[]) {
 }
 
 function renderCtaSlide(params: URLSearchParams, fonts?: FontConfig[]) {
+  const mode = parseRecapMode(params.get("mode"));
+  const { year, monthGenitive } = getHelsinkiDateParts();
+  const badgeParam = sanitizeCardText(params.get("badge") || "");
   const weekParam = sanitizeCardText(params.get("week") || "");
-  const rightBadge = weekParam ? `VIIKON KATSAUS • VK ${weekParam}` : "REAALIAIKAINEN SEURANTA";
+  const rightBadge =
+    badgeParam ||
+    (mode === "monthly"
+      ? `${monthGenitive.toUpperCase()} YT-KATSAUS • ${year}`
+      : weekParam
+        ? `VIIKON KATSAUS • VK ${weekParam}`
+        : "REAALIAIKAINEN SEURANTA");
 
   return (
     <div
