@@ -38,12 +38,21 @@ export const metadata: Metadata = {
     title: "YT-tutka.fi — Suomen työnantajien YT-lämpömittari",
     description:
       "Seuraa Suomen suurimpien työnantajien YT-lämpötilaa, vahvistettuja muutosneuvottelu-uutisia ja anonyymia työpaikkapulssia.",
+    images: [
+      {
+        url: "/api/og",
+        width: 1200,
+        height: 630,
+        alt: "YT-tutka.fi — Suomen työnantajien YT-lämpömittari",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "YT-tutka.fi — Suomen työnantajien YT-lämpömittari",
     description:
       "Reaaliaikainen YT-lämpömittari Suomen suurimpien työnantajien muutosneuvotteluista ja työmarkkinasignaaleista.",
+    images: ["/api/og"],
   },
   icons: {
     icon: "/icon.svg",

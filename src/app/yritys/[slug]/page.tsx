@@ -10,6 +10,11 @@ import {
   Tag,
 } from "lucide-react";
 import { getAllCompanies, getCompanyBySlug } from "@/lib/data";
+import {
+  buildCompanySeoDescription,
+  buildCompanySeoTitle,
+  formatShortCompanyName,
+} from "@/lib/seo";
 import { getTempStyle } from "@/lib/temperature";
 import type { SignalEventType } from "@/types/database";
 import { Navbar } from "@/components/Navbar";
@@ -49,6 +54,9 @@ export async function generateMetadata({
     };
   }
 
+  const year = new Date().getFullYear();
+  const shortName = formatShortCompanyName(company.name);
+
   const statusText = company.is_yt_concluded
     ? "YT päättyneet"
     : company.latest_event_type && company.current_temp >= 30
@@ -56,9 +64,18 @@ export async function generateMetadata({
       : company.status_label ||
         getTempStyle(company.current_temp, company.is_yt_concluded).shortLabel;
 
-  const pageTitle = `${company.name} – YT-lämpötila ${company.current_temp}° (${statusText}) | YT-tutka.fi`;
-  const description = `${company.name} (${company.industry}, Y-tunnus ${company.business_id}): ajantasainen YT-lämpötila ${company.current_temp}° (${statusText}). Seuraa vahvistettuja muutosneuvottelu-uutisia, pörssitiedotteita, 12 kk historiaa ja anonyymia työpaikkapulssia.`;
-  const ogDescription = `${company.name} · ${company.industry} · YT-lämpötila ${company.current_temp}° (${statusText}). Katso pörssitiedotteet, uutiset ja 12 kk lämpökäyrä YT-tutka.fi:ssä.`;
+  const pageTitle = buildCompanySeoTitle({
+    shortName,
+    year,
+    score: company.current_temp,
+  });
+  const description = buildCompanySeoDescription({
+    shortName,
+    year,
+    score: company.current_temp,
+    statusText,
+  });
+  const ogImageUrl = `/api/og?slug=${encodeURIComponent(company.slug)}`;
 
   return {
     title: {
@@ -69,17 +86,26 @@ export async function generateMetadata({
       canonical: `/yritys/${company.slug}`,
     },
     openGraph: {
-      type: "article",
+      type: "website",
       locale: "fi_FI",
       siteName: "YT-tutka.fi",
       url: `/yritys/${company.slug}`,
       title: pageTitle,
-      description: ogDescription,
+      description,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: `${shortName} YT-lämpömittari ${year} | YT-tutka.fi`,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: pageTitle,
-      description: ogDescription,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
