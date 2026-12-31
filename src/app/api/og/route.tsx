@@ -1077,7 +1077,7 @@ export async function GET(request: Request) {
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(pngBuffer.byteLength),
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "public, max-age=86400, s-maxage=86400",
       },
     });
   } catch (err) {
